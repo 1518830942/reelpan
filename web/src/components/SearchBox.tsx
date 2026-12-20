@@ -294,16 +294,16 @@ export function SearchBox({
 
   const heightClasses =
     size === 'lg'
-      ? 'h-13 sm:h-14 pl-4 pr-2'
+      ? 'h-14 pl-4 pr-2'
       : size === 'sm'
-        ? 'h-10 pl-3 pr-1.5'
+        ? 'h-10 pl-3 pr-1'
         : 'h-12 pl-3.5 pr-1.5';
 
   const buttonClasses =
     size === 'lg'
-      ? 'h-10 sm:h-10 px-5 text-base'
+      ? 'h-10 px-5 text-base'
       : size === 'sm'
-        ? 'h-7 px-3 text-sm'
+        ? 'h-8 px-3 text-sm'
         : 'h-9 px-4 text-sm';
 
   return (
@@ -314,7 +314,7 @@ export function SearchBox({
           e.preventDefault();
           triggerSearchNow();
         }}
-        className={`flex w-full min-w-0 items-center gap-1.5 rounded-2xl border border-slate-300/90 bg-white shadow-xs transition-all focus-within:border-brand-500 focus-within:ring-3 focus-within:ring-brand-500/15 dark:border-slate-700/90 dark:bg-[#141821] dark:focus-within:border-brand-400 ${heightClasses}`}
+        className={`flex w-full min-w-0 items-center gap-1.5 rounded-2xl border border-slate-300/90 bg-white shadow-sm transition-all focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/15 dark:border-slate-700/90 dark:bg-[#141821] dark:focus-within:border-brand-400 ${heightClasses}`}
       >
         <Search className="h-4 w-4 shrink-0 text-slate-400 dark:text-slate-500" />
         <input
@@ -348,7 +348,7 @@ export function SearchBox({
             setDraft(e.currentTarget.value);
           }}
           onKeyDown={handleKeyDown}
-          className="min-w-0 flex-1 bg-transparent py-1 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-slate-100 dark:placeholder:text-slate-500"
+          className="min-w-0 flex-1 truncate bg-transparent py-1 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-slate-100 dark:placeholder:text-slate-500"
         />
 
         {draft ? (
@@ -369,7 +369,7 @@ export function SearchBox({
 
         <button
           type="submit"
-          className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-brand-600 font-semibold text-white shadow-2xs transition-colors hover:bg-brand-700 active:bg-brand-800 ${buttonClasses}`}
+          className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-brand-600 font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 active:bg-brand-800 ${buttonClasses}`}
         >
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
           <span>搜索</span>

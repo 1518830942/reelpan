@@ -772,7 +772,7 @@ export default function SearchPage() {
       {currentKeyword ? (
         <>
           {/* 12 栏网盘实时计数分栏 + 画质/字幕/仅看有效筛选 + 多维排序 */}
-          <div className="space-y-3 rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-2xs dark:border-slate-800 dark:bg-[#141821]">
+          <div className="space-y-3 rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-[#141821]">
             <div
               role="tablist"
               aria-label="网盘分栏筛选"
@@ -790,7 +790,7 @@ export default function SearchPage() {
                     onClick={() => syncFiltersToStateAndCache({ drive: tab.id })}
                     className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-all ${
                       active
-                        ? 'border-brand-600 bg-brand-600 text-white shadow-2xs dark:border-brand-500'
+                        ? 'border-brand-600 bg-brand-600 text-white shadow-sm dark:border-brand-500'
                         : count > 0
                           ? 'border-slate-200 bg-slate-50/80 text-slate-800 hover:bg-slate-100 dark:border-slate-700/80 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:bg-slate-800'
                           : 'border-slate-200/60 bg-white text-slate-400 hover:text-slate-600 dark:border-slate-800 dark:bg-transparent dark:text-slate-500'

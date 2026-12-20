@@ -83,7 +83,7 @@ export function WishModal() {
       aria-modal="true"
       aria-label="求片登记"
       onClick={closeWishModal}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -168,7 +168,7 @@ export function WishModal() {
             <button
               type="submit"
               disabled={submitting}
-              className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-brand-700 disabled:opacity-60"
+              className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-700 disabled:opacity-60"
             >
               {submitting ? '保存中…' : '登记到求片清单'}
             </button>

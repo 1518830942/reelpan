@@ -389,7 +389,7 @@ export default function LibraryPage() {
       <div
         role="tablist"
         aria-label="个人片单分区"
-        className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-2xs dark:border-slate-800 dark:bg-[#141821]"
+        className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-sm dark:border-slate-800 dark:bg-[#141821]"
       >
         {TABS.map((t) => {
           const Icon = t.icon;
@@ -403,7 +403,7 @@ export default function LibraryPage() {
               onClick={() => switchTab(t.id)}
               className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-colors sm:flex-none sm:px-4 sm:text-sm ${
                 active
-                  ? 'bg-brand-600 text-white shadow-2xs'
+                  ? 'bg-brand-600 text-white shadow-sm'
                   : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
               }`}
             >
@@ -463,7 +463,7 @@ export default function LibraryPage() {
               {watchlist.map((item) => (
                 <div
                   key={`${item.source}:${item.media_id}`}
-                  className="flex min-w-0 gap-3.5 rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-2xs dark:border-slate-800 dark:bg-[#141821]"
+                  className="flex min-w-0 gap-3.5 rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-[#141821]"
                 >
                   <div
                     role="button"
@@ -478,7 +478,7 @@ export default function LibraryPage() {
                       url={item.poster_url}
                       title={item.title}
                       year={item.year}
-                      className="aspect-2/3 w-20 rounded-xl"
+                      className="aspect-[2/3] w-20 rounded-xl"
                     />
                   </div>
 
@@ -632,7 +632,7 @@ export default function LibraryPage() {
                 return (
                   <div
                     key={saved.resource_id}
-                    className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs space-y-2.5 dark:border-slate-800 dark:bg-[#141821]"
+                    className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm space-y-2.5 dark:border-slate-800 dark:bg-[#141821]"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="flex min-w-0 flex-1 items-start gap-2">
@@ -767,7 +767,7 @@ export default function LibraryPage() {
 
       {/* Tab 3: 搜索足迹 */}
       {activeTab === 'history' ? (
-        <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs space-y-4 dark:border-slate-800 dark:bg-[#141821]">
+        <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm space-y-4 dark:border-slate-800 dark:bg-[#141821]">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
               最近检索记录
@@ -834,7 +834,7 @@ export default function LibraryPage() {
               e.preventDefault();
               void submitInlineWish();
             }}
-            className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs space-y-3 dark:border-slate-800 dark:bg-[#141821]"
+            className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm space-y-3 dark:border-slate-800 dark:bg-[#141821]"
           >
             <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
               新增待找影片
@@ -901,7 +901,7 @@ export default function LibraryPage() {
                 return (
                   <div
                     key={w.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-[#141821]"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-[#141821]"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">

@@ -315,7 +315,7 @@ export default function DiscoveryPage() {
       </div>
 
       {/* 11 大主榜单切换面板 */}
-      <div className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-2xs space-y-3 dark:border-slate-800 dark:bg-[#141821]">
+      <div className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-sm space-y-3 dark:border-slate-800 dark:bg-[#141821]">
         <div
           role="tablist"
           aria-label="发现主榜单"
@@ -341,7 +341,7 @@ export default function DiscoveryPage() {
                 }
                 className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-all sm:text-sm ${
                   active
-                    ? 'bg-brand-600 text-white shadow-2xs'
+                    ? 'bg-brand-600 text-white shadow-sm'
                     : 'bg-slate-100/80 text-slate-700 hover:bg-slate-200/70 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:bg-slate-700/80'
                 }`}
               >
@@ -488,7 +488,7 @@ export default function DiscoveryPage() {
         <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
           {Array.from({ length: 12 }).map((_, idx) => (
             <div key={idx} className="space-y-2">
-              <div className="aspect-2/3 w-full animate-pulse rounded-xl bg-slate-200/80 dark:bg-slate-800/80" />
+              <div className="aspect-[2/3] w-full animate-pulse rounded-xl bg-slate-200/80 dark:bg-slate-800/80" />
               <div className="h-4 w-3/4 animate-pulse rounded bg-slate-200/80 dark:bg-slate-800/80" />
             </div>
           ))}
@@ -525,7 +525,7 @@ export default function DiscoveryPage() {
                     }}
                     className="cursor-pointer min-w-0"
                   >
-                    <div className="relative aspect-2/3 w-full overflow-hidden rounded-xl border border-slate-200/80 bg-slate-100 shadow-2xs transition-shadow group-hover:shadow-md dark:border-slate-800 dark:bg-slate-900">
+                    <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl border border-slate-200/80 bg-slate-100 shadow-sm transition-shadow group-hover:shadow-md dark:border-slate-800 dark:bg-slate-900">
                       <PosterImage
                         url={item.poster_url}
                         title={item.title}
@@ -535,7 +535,7 @@ export default function DiscoveryPage() {
                       />
 
                       {item.badge ? (
-                        <span className="absolute right-1.5 top-1.5 max-w-[68%] truncate rounded-md bg-slate-950/80 px-1.5 py-0.5 text-[11px] font-semibold text-amber-300 backdrop-blur-2xs">
+                        <span className="absolute right-1.5 top-1.5 max-w-[68%] truncate rounded-md bg-slate-950/80 px-1.5 py-0.5 text-[11px] font-semibold text-amber-300 backdrop-blur-sm">
                           {item.badge}
                         </span>
                       ) : watchedInfo ? (
@@ -550,7 +550,7 @@ export default function DiscoveryPage() {
                       ) : null}
 
                       {item.rating && item.rating > 0 ? (
-                        <span className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-0.5 rounded-md border border-amber-400/30 bg-slate-950/85 px-1.5 py-0.5 text-xs font-bold text-amber-300 backdrop-blur-2xs">
+                        <span className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-0.5 rounded-md border border-amber-400/30 bg-slate-950/85 px-1.5 py-0.5 text-xs font-bold text-amber-300 backdrop-blur-sm">
                           <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
                           {item.rating.toFixed(1)}
                         </span>
@@ -565,9 +565,13 @@ export default function DiscoveryPage() {
                       {item.title}
                     </h2>
                     <p className="mt-0.5 line-clamp-1 text-xs text-slate-500 dark:text-slate-400 break-words">
-                      {[item.year, item.episodes_info || item.subtitle]
-                        .filter(Boolean)
-                        .join(' · ') || '点击查看详情'}
+                      {(() => {
+                        const sub = (item.episodes_info || item.subtitle || '').trim();
+                        if (item.year && sub && !sub.startsWith(item.year)) {
+                          return `${item.year} · ${sub}`;
+                        }
+                        return sub || item.year || '点击查看详情';
+                      })()}
                     </p>
                   </div>
 
@@ -580,7 +584,7 @@ export default function DiscoveryPage() {
                       e.stopPropagation();
                       handleDirectSearch(item);
                     }}
-                    className="absolute left-1.5 top-1.5 inline-flex h-8 w-8 items-center justify-center rounded-lg bg-slate-950/75 text-white shadow-xs backdrop-blur-2xs transition-colors hover:bg-brand-600"
+                    className="absolute left-1.5 top-1.5 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/20 bg-slate-950/80 text-white shadow-sm backdrop-blur-sm transition-colors hover:bg-brand-600"
                   >
                     <Search className="h-4 w-4" />
                   </button>
@@ -596,7 +600,7 @@ export default function DiscoveryPage() {
                 type="button"
                 onClick={handleLoadMore}
                 disabled={loadingMore}
-                className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-6 py-2.5 text-sm font-semibold text-slate-800 shadow-2xs transition-colors hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-[#141821] dark:text-slate-100 dark:hover:bg-slate-800"
+                className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-6 py-2.5 text-sm font-semibold text-slate-800 shadow-sm transition-colors hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-[#141821] dark:text-slate-100 dark:hover:bg-slate-800"
               >
                 {loadingMore ? (
                   <>

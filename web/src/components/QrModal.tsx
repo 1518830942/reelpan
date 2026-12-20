@@ -114,7 +114,7 @@ export function QrModal({
       aria-label="手机扫码打开网盘"
       data-testid="qr-modal-backdrop"
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -154,7 +154,7 @@ export function QrModal({
             <img
               src={dataUrl}
               alt={`${title} 分享链接二维码`}
-              className="h-56 w-56 rounded-lg bg-white p-2 shadow-xs"
+              className="h-56 w-56 rounded-lg bg-white p-2 shadow-sm"
             />
           ) : null}
 
@@ -166,7 +166,7 @@ export function QrModal({
               <button
                 type="button"
                 onClick={handleCopyCode}
-                className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-1 text-xs font-medium text-amber-800 shadow-2xs hover:bg-amber-100 dark:bg-slate-800 dark:text-amber-200 dark:hover:bg-slate-700"
+                className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-1 text-xs font-medium text-amber-800 shadow-sm hover:bg-amber-100 dark:bg-slate-800 dark:text-amber-200 dark:hover:bg-slate-700"
               >
                 <Copy className="h-3 w-3" />
                 复制码

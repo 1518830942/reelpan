@@ -362,7 +362,7 @@ export default function SettingsPage() {
       </div>
 
       {/* 1. 国内外网络分流与一键双路测速 */}
-      <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs space-y-4 dark:border-slate-800 dark:bg-[#141821]">
+      <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm space-y-4 dark:border-slate-800 dark:bg-[#141821]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-slate-100">
             <Network className="h-5 w-5 text-brand-600 dark:text-brand-400" />
@@ -396,8 +396,8 @@ export default function SettingsPage() {
               onChange={(e) =>
                 setDraft((prev) => ({ ...prev, proxy_url: e.target.value }))
               }
-              placeholder="留空自动识别系统代理，或填 http://127.0.0.1:7897 / socks5://127.0.0.1:7897"
-              className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              placeholder="留空自动识别系统代理（如 http://127.0.0.1:7897）"
+              className="w-full truncate rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             />
           </div>
 
@@ -436,7 +436,7 @@ export default function SettingsPage() {
       </section>
 
       {/* 2. 内置全网聚合引擎与公开频道管理 */}
-      <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs space-y-5 dark:border-slate-800 dark:bg-[#141821]">
+      <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm space-y-5 dark:border-slate-800 dark:bg-[#141821]">
         <h2 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-slate-100">
           <Globe className="h-5 w-5 text-brand-600 dark:text-brand-400" />
           <span>聚合检索引擎与公开频道</span>
@@ -810,7 +810,7 @@ export default function SettingsPage() {
             type="button"
             disabled={saving}
             onClick={handleSaveSettings}
-            className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-brand-700 disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 disabled:opacity-60"
           >
             {saving ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -823,7 +823,7 @@ export default function SettingsPage() {
       </section>
 
       {/* 3. 缓存清理与 JSON 备份导出/防误清校验导入 */}
-      <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs space-y-4 dark:border-slate-800 dark:bg-[#141821]">
+      <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm space-y-4 dark:border-slate-800 dark:bg-[#141821]">
         <h2 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-slate-100">
           <Database className="h-5 w-5 text-brand-600 dark:text-brand-400" />
           <span>缓存维护与数据备份恢复</span>

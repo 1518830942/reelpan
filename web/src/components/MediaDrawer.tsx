@@ -331,7 +331,7 @@ export function MediaDrawer({
       aria-label={`${displayTitle} 影片详情`}
       data-testid="media-drawer-backdrop"
       onClick={flushPendingAndClose}
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/60 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex justify-end bg-slate-950/60 backdrop-blur-sm"
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -359,7 +359,7 @@ export function MediaDrawer({
               url={displayPoster}
               title={displayTitle}
               year={displayYear}
-              className="aspect-2/3 w-28 shrink-0 rounded-xl shadow-sm sm:w-32"
+              className="aspect-[2/3] w-28 shrink-0 rounded-xl shadow-sm sm:w-32"
             />
             <div className="min-w-0 flex-1 space-y-2">
               <h2 className="text-lg font-bold leading-snug text-slate-900 dark:text-slate-100 break-words">
@@ -415,7 +415,7 @@ export function MediaDrawer({
                 <button
                   type="button"
                   onClick={handleSearchResources}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-brand-700"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-700"
                 >
                   <Search className="h-4 w-4" />
                   <span>一键携带别名搜网盘资源</span>
@@ -468,7 +468,7 @@ export function MediaDrawer({
                     aria-pressed={active}
                     className={`rounded-xl border py-2 text-sm font-medium transition-all ${
                       active
-                        ? 'border-brand-600 bg-brand-600 text-white shadow-2xs dark:border-brand-500 dark:bg-brand-600'
+                        ? 'border-brand-600 bg-brand-600 text-white shadow-sm dark:border-brand-500 dark:bg-brand-600'
                         : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 dark:border-slate-700 dark:bg-[#141821] dark:text-slate-300'
                     }`}
                   >

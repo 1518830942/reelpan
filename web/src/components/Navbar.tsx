@@ -42,7 +42,7 @@ export function Navbar() {
               to="/"
               className="flex shrink-0 items-center gap-2 text-slate-900 dark:text-slate-100"
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-brand-600 text-white shadow-2xs">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-brand-600 text-white shadow-sm">
                 <Film className="h-4 w-4" />
               </span>
               <span className="text-base font-bold tracking-tight">
@@ -76,7 +76,7 @@ export function Navbar() {
 
           <div className="flex items-center gap-2 min-w-0">
             {!hideTopQuickSearch ? (
-              <div className="hidden w-64 lg:w-76 sm:block">
+              <div className="hidden w-64 lg:w-72 sm:block">
                 <SearchBox
                   size="sm"
                   placeholder="快捷搜片 / 搜网盘 (⌘K)"
@@ -119,7 +119,7 @@ export function Navbar() {
       {/* 手机端底部单手拇指导航栏（仅 < md 显示，杜绝顶栏双行遮挡） */}
       <nav
         aria-label="移动端底部导航"
-        className="fixed bottom-0 left-0 right-0 z-30 flex h-15 items-center justify-around border-t border-slate-200/90 bg-white/95 px-1 backdrop-blur-md md:hidden dark:border-slate-800/90 dark:bg-[#0c0e14]/95"
+        className="fixed bottom-0 left-0 right-0 z-30 flex h-14 items-center justify-around border-t border-slate-200/90 bg-white/95 px-1 backdrop-blur-md md:hidden dark:border-slate-800/90 dark:bg-[#0c0e14]/95"
       >
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;

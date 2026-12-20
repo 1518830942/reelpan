@@ -534,7 +534,7 @@ export default function ResourceDetailPage() {
       <nav aria-label="面包屑导航">
         <Link
           to={backSearchHref}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition-colors hover:bg-slate-50 dark:border-slate-800 dark:bg-[#141821] dark:text-slate-200 dark:hover:bg-slate-800"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 dark:border-slate-800 dark:bg-[#141821] dark:text-slate-200 dark:hover:bg-slate-800"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>
@@ -549,7 +549,7 @@ export default function ResourceDetailPage() {
         {/* 左侧主区域（占 2 栏） */}
         <div className="min-w-0 space-y-5 lg:col-span-2">
           {/* 资源标题与直出分享链接主卡 */}
-          <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs space-y-4 dark:border-slate-800 dark:bg-[#141821]">
+          <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm space-y-4 dark:border-slate-800 dark:bg-[#141821]">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 <span
@@ -596,13 +596,16 @@ export default function ResourceDetailPage() {
                   {qt}
                 </span>
               ))}
-              <span>来源：{friendlySource}</span>
-              {resource.published_at ? (
-                <span>· 发布于 {resource.published_at.slice(0, 16)}</span>
-              ) : null}
+              <span>
+                来源：{friendlySource}
+                {resource.published_at
+                  ? ` · 发布于 ${resource.published_at.slice(0, 16).replace('T', ' ')}`
+                  : ''}
+              </span>
             </div>
 
-            {resource.description ? (
+            {resource.description &&
+            resource.description.trim() !== resource.title.trim() ? (
               <div className="rounded-xl bg-slate-50/80 p-3.5 text-xs leading-relaxed text-slate-700 whitespace-pre-wrap break-words dark:bg-slate-900/60 dark:text-slate-300">
                 {resource.description}
               </div>
@@ -645,7 +648,7 @@ export default function ResourceDetailPage() {
                   type="button"
                   disabled={!safeShare}
                   onClick={handleCopyLinkAndCode}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Copy className="h-3.5 w-3.5" />
                   <span>
@@ -708,9 +711,9 @@ export default function ResourceDetailPage() {
                   type="text"
                   value={draftPasscode}
                   onChange={(e) => setDraftPasscode(e.target.value)}
-                  placeholder="可选补填或修正提取码（4~8 位）"
+                  placeholder="可选补填或修改提取码"
                   aria-label="提取码"
-                  className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-base text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  className="min-w-0 flex-1 truncate rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-base text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                 />
                 <button
                   type="button"
@@ -730,7 +733,7 @@ export default function ResourceDetailPage() {
           </section>
 
           {/* 4 大网盘（百度/夸克/阿里/123）真实文件目录树 */}
-          <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs space-y-3 dark:border-slate-800 dark:bg-[#141821]">
+          <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm space-y-3 dark:border-slate-800 dark:bg-[#141821]">
             <div className="flex items-center justify-between gap-2">
               <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-100">
                 <FolderTree className="h-4 w-4 text-brand-600 dark:text-brand-400" />
@@ -775,7 +778,7 @@ export default function ResourceDetailPage() {
           </section>
 
           {/* R-11 收藏标签与个人备注自动落盘面板 */}
-          <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs space-y-3.5 dark:border-slate-800 dark:bg-[#141821]">
+          <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm space-y-3.5 dark:border-slate-800 dark:bg-[#141821]">
             <div className="flex items-center justify-between gap-2">
               <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-100">
                 <Tag className="h-4 w-4 text-amber-500" />
@@ -894,7 +897,7 @@ export default function ResourceDetailPage() {
 
         {/* 右侧：保留搜索上下文的相关资源推荐 */}
         <aside className="min-w-0 space-y-3">
-          <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs space-y-3 dark:border-slate-800 dark:bg-[#141821]">
+          <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm space-y-3 dark:border-slate-800 dark:bg-[#141821]">
             <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
               同片其他网盘与画质推荐
             </h2>

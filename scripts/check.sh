@@ -26,6 +26,11 @@ if [ -d web/src ]; then
     echo "ERROR: 前端源码中检测到违规双按钮、假配置或内部开发代号！" >&2
     exit 1
   fi
+  # 拦截 Tailwind v3 中不存在的 v4 工具类名（如 h-13、h-15、aspect-2/3、shadow-xs、shadow-2xs、backdrop-blur-2xs、ring-3）
+  if grep -rnE '\b(h-13|h-15|w-76|aspect-2/3|shadow-2?xs|backdrop-blur-2?xs|ring-3|bg-linear-to-)\b' web/src/ --exclude='*.test.*'; then
+    echo "ERROR: 前端源码中检测到 Tailwind v3 不支持的类名，会导致移动端样式静默失效！" >&2
+    exit 1
+  fi
 fi
 # 4) 公开仓库隐私路径与本机宿主用户名泄露检查
 CURRENT_USER="${USER:-$(id -un)}"

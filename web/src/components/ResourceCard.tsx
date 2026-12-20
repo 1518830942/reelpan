@@ -123,7 +123,7 @@ export function ResourceCard({
 
   return (
     <article
-      className={`group min-w-0 rounded-2xl border bg-white p-4 shadow-2xs transition-all hover:border-slate-300 dark:bg-[#141821] dark:hover:border-slate-700 ${
+      className={`group min-w-0 rounded-2xl border bg-white p-4 shadow-sm transition-all hover:border-slate-300 dark:bg-[#141821] dark:hover:border-slate-700 ${
         isInvalid
           ? 'border-slate-200/70 opacity-70 dark:border-slate-800/70'
           : 'border-slate-200/90 dark:border-slate-800'
@@ -170,15 +170,12 @@ export function ResourceCard({
         ))}
         <span className="text-slate-400 dark:text-slate-500">
           来源：{friendlySource}
+          {resource.published_at ? ` · ${resource.published_at.slice(0, 10)}` : ''}
         </span>
-        {resource.published_at ? (
-          <span className="text-slate-400 dark:text-slate-500">
-            · {resource.published_at.slice(0, 10)}
-          </span>
-        ) : null}
       </div>
 
-      {resource.description ? (
+      {resource.description &&
+      resource.description.trim() !== resource.title.trim() ? (
         <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400 break-words">
           {resource.description}
         </p>
@@ -215,7 +212,7 @@ export function ResourceCard({
           type="button"
           onClick={handleCopyMain}
           disabled={!safeUrl}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Copy className="h-3.5 w-3.5" />
           <span>

@@ -104,7 +104,7 @@ export default function HomePage() {
     <div className="mx-auto max-w-5xl space-y-10 px-4 py-8 sm:px-6 sm:py-12">
       {/* 英雄主搜索区 */}
       <section className="mx-auto max-w-2xl text-center">
-        <div className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-white px-3 py-1 text-xs font-medium text-slate-600 shadow-2xs dark:border-slate-800 dark:bg-[#141821] dark:text-slate-300">
+        <div className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-white px-3 py-1 text-xs font-medium text-slate-600 shadow-sm dark:border-slate-800 dark:bg-[#141821] dark:text-slate-300">
           <Sparkles className="h-3.5 w-3.5 text-amber-500" />
           <span>多网盘直出原始链接 · 免中转零过期 · 9 大网盘实时验活</span>
         </div>
@@ -120,7 +120,7 @@ export default function HomePage() {
           <SearchBox
             size="lg"
             focusPriority={10}
-            placeholder="搜电影、剧集、动漫、冷门老片或拼音（按 / 快捷聚焦）…"
+            placeholder="搜索电影、剧集、动漫或拼音…"
             onSubmitSearch={handleSubmitSearch}
           />
         </div>
@@ -129,7 +129,7 @@ export default function HomePage() {
       {/* 24h / 总榜热门搜索药丸 */}
       <section
         aria-labelledby="home-hot-heading"
-        className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs sm:p-5 dark:border-slate-800 dark:bg-[#141821]"
+        className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm sm:p-5 dark:border-slate-800 dark:bg-[#141821]"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2
@@ -147,7 +147,7 @@ export default function HomePage() {
               aria-pressed={hotWindow === '24h'}
               className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                 hotWindow === '24h'
-                  ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-800 dark:text-slate-100'
+                  ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-slate-100'
                   : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
               }`}
             >
@@ -159,7 +159,7 @@ export default function HomePage() {
               aria-pressed={hotWindow === 'all'}
               className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                 hotWindow === 'all'
-                  ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-800 dark:text-slate-100'
+                  ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-slate-100'
                   : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
               }`}
             >
@@ -227,7 +227,7 @@ export default function HomePage() {
             <Link
               key={sc.main}
               to={`/discovery?main=${encodeURIComponent(sc.main)}`}
-              className="group flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-2xs transition-all hover:border-brand-300 hover:shadow-xs dark:border-slate-800 dark:bg-[#141821] dark:hover:border-brand-500/40"
+              className="group flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-sm transition-all hover:border-brand-300 hover:shadow-sm dark:border-slate-800 dark:bg-[#141821] dark:hover:border-brand-500/40"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-bold text-slate-900 group-hover:text-brand-600 dark:text-slate-100 dark:group-hover:text-brand-400">
@@ -283,7 +283,7 @@ export default function HomePage() {
                     }}
                     className="cursor-pointer"
                   >
-                    <div className="relative aspect-2/3 w-full overflow-hidden rounded-xl border border-slate-200/80 shadow-2xs dark:border-slate-800">
+                    <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl border border-slate-200/80 shadow-sm dark:border-slate-800">
                       <PosterImage
                         url={item.poster_url}
                         title={item.title}
@@ -292,12 +292,12 @@ export default function HomePage() {
                         imgClassName="group-hover:scale-105"
                       />
                       <span
-                        className={`absolute right-1.5 top-1.5 rounded-md px-1.5 py-0.5 text-[11px] font-semibold shadow-xs ${st.cls}`}
+                        className={`absolute right-1.5 top-1.5 rounded-md px-1.5 py-0.5 text-[11px] font-semibold shadow-sm ${st.cls}`}
                       >
                         {st.label}
                       </span>
                       {item.rating > 0 ? (
-                        <span className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-0.5 rounded-md bg-slate-950/80 px-1.5 py-0.5 text-[11px] font-bold text-amber-300 backdrop-blur-2xs">
+                        <span className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-0.5 rounded-md bg-slate-950/80 px-1.5 py-0.5 text-[11px] font-bold text-amber-300 backdrop-blur-sm">
                           <Star className="h-2.5 w-2.5 fill-amber-400 text-amber-400" />
                           {item.rating.toFixed(1)}
                         </span>
@@ -316,7 +316,7 @@ export default function HomePage() {
                       e.stopPropagation();
                       handleSubmitSearch(item.title, item.aliases);
                     }}
-                    className="absolute left-1.5 top-1.5 inline-flex h-7 w-7 items-center justify-center rounded-lg bg-slate-950/75 text-white backdrop-blur-2xs transition-colors hover:bg-brand-600"
+                    className="absolute left-1.5 top-1.5 inline-flex h-7 w-7 items-center justify-center rounded-lg bg-slate-950/75 text-white backdrop-blur-sm transition-colors hover:bg-brand-600"
                   >
                     <Search className="h-3.5 w-3.5" />
                   </button>
