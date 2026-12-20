@@ -1,0 +1,43 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  body,
+  #root {
+    min-height: 100vh;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  /* R-03 硬铁律：所有表单输入控件字号强制 >= 16px (1rem)，彻底防止 iOS Safari 聚焦自动放大与左右晃动 */
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+    line-height: 1.5;
+  }
+}
+
+/* 再次在工具层兜底，确保任何表单控件计算字号绝不小于 16px */
+input,
+select,
+textarea {
+  font-size: max(16px, 1rem);
+}
+
+/* 隐藏横向药丸条冗余滚动条但保留触控顺滑滚动 */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
