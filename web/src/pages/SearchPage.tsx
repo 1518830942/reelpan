@@ -550,6 +550,21 @@ export default function SearchPage() {
     [allMentionItems, applyFilterAndSort]
   );
 
+  // 网盘分栏按「全部 -> 有结果网盘（按数量降序）-> 0 结果网盘」排布，手机端单行顺滑横滑即可首屏直达所有有效网盘
+  const orderedDriveTabs = useMemo(() => {
+    const [allTab, ...rest] = DRIVE_TABS;
+    const sortedRest = [...rest].sort((a, b) => {
+      const ca = driveCounts[a.id] || 0;
+      const cb = driveCounts[b.id] || 0;
+      const aHas = ca > 0 || filters.drive === a.id ? 1 : 0;
+      const bHas = cb > 0 || filters.drive === b.id ? 1 : 0;
+      if (aHas !== bHas) return bHas - aHas;
+      if (cb !== ca) return cb - ca;
+      return 0;
+    });
+    return allTab ? [allTab, ...sortedRest] : sortedRest;
+  }, [driveCounts, filters.drive]);
+
   // 其他有资源的网盘列表（供当前选中网盘为 0 条时一键切换）
   const availableOtherDrives = useMemo(
     () =>
@@ -772,13 +787,13 @@ export default function SearchPage() {
       {currentKeyword ? (
         <>
           {/* 12 栏网盘实时计数分栏 + 画质/字幕/仅看有效筛选 + 多维排序 */}
-          <div className="space-y-3 rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-[#141821]">
+          <div className="space-y-2.5 rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-[#141821]">
             <div
               role="tablist"
               aria-label="网盘分栏筛选"
-              className="flex flex-wrap gap-1.5"
+              className="no-scrollbar -mx-1 flex flex-nowrap gap-1.5 overflow-x-auto px-1 pb-0.5 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0"
             >
-              {DRIVE_TABS.map((tab) => {
+              {orderedDriveTabs.map((tab) => {
                 const count = driveCounts[tab.id] || 0;
                 const active = filters.drive === tab.id;
                 return (
@@ -788,7 +803,7 @@ export default function SearchPage() {
                     role="tab"
                     aria-selected={active}
                     onClick={() => syncFiltersToStateAndCache({ drive: tab.id })}
-                    className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-all ${
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-all ${
                       active
                         ? 'border-brand-600 bg-brand-600 text-white shadow-sm dark:border-brand-500'
                         : count > 0
@@ -798,7 +813,7 @@ export default function SearchPage() {
                   >
                     <span>{tab.shortLabel}</span>
                     <span
-                      className={`rounded-md px-1.5 py-0.2 font-mono text-[11px] ${
+                      className={`rounded-md px-1.5 py-0.5 font-mono text-[11px] leading-none ${
                         active
                           ? 'bg-white/20 text-white'
                           : count > 0
@@ -813,8 +828,8 @@ export default function SearchPage() {
               })}
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-100 pt-2.5 dark:border-slate-800/80">
-              <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-col gap-2.5 border-t border-slate-100 pt-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between dark:border-slate-800/80">
+              <div className="no-scrollbar -mx-1 flex flex-nowrap items-center gap-1 overflow-x-auto px-1 sm:mx-0 sm:flex-wrap sm:gap-1.5 sm:overflow-visible sm:px-0">
                 {QUALITY_PILLS.map((q) => {
                   const active = filters.quality === q.id;
                   return (
@@ -825,7 +840,7 @@ export default function SearchPage() {
                       onClick={() =>
                         syncFiltersToStateAndCache({ quality: q.id })
                       }
-                      className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+                      className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                         active
                           ? 'bg-brand-50 text-brand-700 ring-1 ring-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300'
                           : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
@@ -844,7 +859,7 @@ export default function SearchPage() {
                       subtitleOnly: !filters.subtitleOnly,
                     })
                   }
-                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+                  className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                     filters.subtitleOnly
                       ? 'bg-brand-50 text-brand-700 ring-1 ring-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300'
                       : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
@@ -861,7 +876,7 @@ export default function SearchPage() {
                       onlyValid: !filters.onlyValid,
                     })
                   }
-                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+                  className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                     filters.onlyValid
                       ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-300'
                       : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'

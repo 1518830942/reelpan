@@ -206,7 +206,7 @@ func buildSearchCacheKey(keyword string, aliases []string) string {
 
 	var b strings.Builder
 	b.Grow(64 + len(normKW) + len(cleanAliases)*16)
-	b.WriteString("search:v1:kw=")
+	b.WriteString("search:v2:kw=")
 	b.WriteString(fmt.Sprintf("%d:%s", len(normKW), normKW))
 	b.WriteString(fmt.Sprintf(";al=%d:", len(cleanAliases)))
 	for _, a := range cleanAliases {

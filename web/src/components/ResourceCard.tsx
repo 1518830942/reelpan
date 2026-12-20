@@ -84,6 +84,16 @@ export function ResourceCard({
   );
   const safeUrl = isSafeShareUrl(resource.share_url);
   const isInvalid = resource.check_status?.toLowerCase() === 'invalid';
+  const statusLower = (resource.check_status || '').toLowerCase();
+  const hasStatusBadge =
+    statusLower === 'valid' ||
+    statusLower === 'ok' ||
+    statusLower === 'invalid' ||
+    statusLower === 'bad' ||
+    statusLower === 'need_passcode' ||
+    statusLower === 'passcode_required' ||
+    statusLower === 'locked';
+  const hasRightMeta = hasStatusBadge || Boolean(sizeText);
 
   const handleCopyMain = async () => {
     if (!safeUrl) {
@@ -129,26 +139,26 @@ export function ResourceCard({
           : 'border-slate-200/90 dark:border-slate-800'
       }`}
     >
-      {/* 顶行：网盘品牌色胶囊 + 标题 + 有效性徽标 */}
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="flex min-w-0 flex-1 items-start gap-2.5">
-          <span
-            className={`mt-0.5 inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2 py-0.5 text-xs font-semibold ${drive.badgeClass}`}
-          >
-            <span className={`h-1.5 w-1.5 rounded-full ${drive.dotClass}`} />
-            {drive.fullLabel}
-          </span>
-          <Link
-            to={detailHref}
-            state={detailState}
-            onClick={onBeforeOpenDetail}
-            className="min-w-0 flex-1 text-base font-semibold leading-snug text-slate-900 transition-colors hover:text-brand-600 dark:text-slate-100 dark:hover:text-brand-400 break-words"
-          >
-            {resource.title}
-          </Link>
-        </div>
+      {/* 顶栏：手机端徽标置顶占一行、标题独占全宽不挤压成细长竖条；桌面端单行三栏紧凑排布 */}
+      <div
+        className={`grid grid-cols-[auto_1fr] items-center gap-x-2.5 gap-y-2 sm:items-start ${
+          hasRightMeta
+            ? 'sm:grid-cols-[auto_minmax(0,1fr)_auto]'
+            : 'sm:grid-cols-[auto_minmax(0,1fr)]'
+        }`}
+      >
+        <span
+          className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2 py-0.5 text-xs font-semibold sm:mt-0.5 ${drive.badgeClass}`}
+        >
+          <span className={`h-1.5 w-1.5 rounded-full ${drive.dotClass}`} />
+          {drive.fullLabel}
+        </span>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+        <div
+          className={`flex shrink-0 flex-wrap items-center justify-end gap-1.5 sm:order-3 ${
+            hasRightMeta ? '' : 'sm:hidden'
+          }`}
+        >
           <CheckStatusBadge status={resource.check_status} />
           {sizeText ? (
             <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
@@ -156,6 +166,15 @@ export function ResourceCard({
             </span>
           ) : null}
         </div>
+
+        <Link
+          to={detailHref}
+          state={detailState}
+          onClick={onBeforeOpenDetail}
+          className="col-span-2 min-w-0 text-[15px] font-semibold leading-snug text-slate-900 transition-colors hover:text-brand-600 sm:order-2 sm:col-span-1 sm:text-base dark:text-slate-100 dark:hover:text-brand-400 break-words"
+        >
+          {resource.title}
+        </Link>
       </div>
 
       {/* 标签与来源行 */}

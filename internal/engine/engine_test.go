@@ -743,3 +743,73 @@ func TestExtractFileSizeIgnoresURLAndPromoNoise(t *testing.T) {
 		t.Fatalf("expected 25.5 GB, got %d (%s)", sz, lbl)
 	}
 }
+
+func TestScoring_ForeignAliasConflictingChineseTitleAndSynopsisDemotion(t *testing.T) {
+	// 故意同时传入碰撞英文名 "Cold Storage" 与真实别名，验证即便存在英文撞名也能精准拦截异名中文片《绿液惊魂》
+	plan := BuildQueryPlan("冷藏", []string{"チルド", "全家就弑你家", "AnyMart", "Cold Storage"})
+
+	// 1. 异名中文片《绿液惊魂 Cold Storage (2026)》必须被直接拦截，绝不能混入《冷藏》结果更不能排第一
+	conflictRes := store.Resource{
+		CanonicalKey: "baidu:conflict1",
+		Title:        "绿液惊魂 Cold Storage (2026) 英法双语音轨外挂中字.MULTi.1080p.AMZN.WEB-DL.DDP5.1.H.264.Atmos.mkv（6.7G）",
+		Description:  "绿液惊魂 Cold Storage (2026)",
+		DriveType:    "baidu",
+		ShareURL:     "https://pan.baidu.com/s/1conflict1",
+		Passcode:     "a1b2",
+	}
+	if _, keep := ScoreAndClassifyResource(conflictRes, plan); keep {
+		t.Fatalf("expected conflicting Chinese title '绿液惊魂 Cold Storage (2026)' to be rejected when searching '冷藏'")
+	}
+
+	// 2. 带字幕组或通用类型前缀的真实外文别名资源必须正常保留为 primary
+	fansubAlias := store.Resource{
+		CanonicalKey: "quark:anymart1",
+		Title:        "【幻月字幕组】AnyMart.2026.1080p.WEB-DL.官方中字.mkv (4.2G)",
+		DriveType:    "quark",
+		ShareURL:     "https://pan.quark.cn/s/anymart1",
+	}
+	scAlias, keepAlias := ScoreAndClassifyResource(fansubAlias, plan)
+	if !keepAlias || scAlias.MatchLevel != "primary" {
+		t.Fatalf("expected fansub-prefixed foreign alias AnyMart kept as primary, got keep=%v level=%s", keepAlias, scAlias.MatchLevel)
+	}
+
+	// 3. 主词精准命中《[电影] 冷藏 (2026)》必须排在裸词《冷藏》与纯外文别名《AnyMart》之前
+	richPrimary, ok1 := ScoreAndClassifyResource(store.Resource{
+		CanonicalKey: "baidu:chilled2026",
+		Title:        "[电影] 冷藏 (2026) [日本 灵异 恐怖][染谷将太][官方中字]",
+		DriveType:    "baidu",
+		ShareURL:     "https://pan.baidu.com/s/1chilled2026",
+		Passcode:     "1234",
+	}, plan)
+	barePrimary, ok2 := ScoreAndClassifyResource(store.Resource{
+		CanonicalKey: "quark:bare",
+		Title:        "冷藏",
+		DriveType:    "quark",
+		ShareURL:     "https://pan.quark.cn/s/bare",
+	}, plan)
+	if !ok1 || !ok2 {
+		t.Fatalf("expected primary items kept")
+	}
+	if richPrimary.Score <= barePrimary.Score || richPrimary.Score <= scAlias.Score {
+		t.Errorf("expected rich primary (%d) > bare primary (%d) and foreign alias (%d)", richPrimary.Score, barePrimary.Score, scAlias.Score)
+	}
+
+	// 4. 「简介: ...冷藏库...」长剧情摘要行严禁充当 primary 主片名，且合并时绝不能覆盖真实短片名
+	synopsisItem, okSyn := ScoreAndClassifyResource(store.Resource{
+		CanonicalKey: "115:syn1",
+		Title:        "简介: 一名美女在浴缸内遇害身亡，巡查部长黑叶佑被派去调查临湾事件，结果在冷藏库内发现了14具尸体。",
+		DriveType:    "115",
+		ShareURL:     "https://115.com/s/swSyn1",
+	}, plan)
+	if !okSyn || synopsisItem.MatchLevel != "mention" || synopsisItem.Score > 52 {
+		t.Errorf("expected synopsis pseudo-title demoted to mention (<=52), got keep=%v level=%s score=%d", okSyn, synopsisItem.MatchLevel, synopsisItem.Score)
+	}
+
+	merged := MergeResource(
+		store.Resource{CanonicalKey: "115:syn1", Title: "临湾迷雾 (2024)"},
+		store.Resource{CanonicalKey: "115:syn1", Title: "简介: 一名美女在浴缸内遇害身亡，结果在冷藏库内发现了14具尸体。"},
+	)
+	if merged.Title != "临湾迷雾 (2024)" {
+		t.Errorf("expected real title preserved over long synopsis line, got %q", merged.Title)
+	}
+}

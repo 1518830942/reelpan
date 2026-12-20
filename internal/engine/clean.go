@@ -671,19 +671,44 @@ func truncateUTF8Bytes(s string, maxBytes int) string {
 	return b
 }
 
-// CleanResourceTitle 净化资源标题：剔除 URL、冗余前缀和无意义网盘泛化词。
+// IsSynopsisLine 判断文本行是否为「简介：/剧情简介：」开头的长剧情摘要段落而非真实片名标题。
+func IsSynopsisLine(s string) bool {
+	t := strings.TrimLeft(strings.TrimSpace(s), " \t🎬📺📽️🎞️🔥⭐️✨📌💎🔗📁📂-—|·")
+	for _, pfx := range []string{
+		"简介:", "简介：", "剧情简介:", "剧情简介：", "内容简介:", "内容简介：",
+		"故事简介:", "故事简介：", "影片简介:", "影片简介：", "剧情:", "剧情：",
+	} {
+		if strings.HasPrefix(t, pfx) {
+			return true
+		}
+	}
+	return false
+}
+
+// CleanResourceTitle 净化资源标题：剔除 URL、冗余前缀和无意义网盘泛化词（多行文本优先跳过「简介：」摘要行取真实片名行）。
 func CleanResourceTitle(raw string) string {
 	s := html.UnescapeString(strings.TrimSpace(raw))
 	if s == "" {
 		return ""
 	}
-	// 若包含换行，取首个非空且非纯链接的有效行
+	// 若包含换行，优先取首个非空、非纯链接且非「简介：」段落的真实片名行
 	if strings.ContainsAny(s, "\r\n") {
+		var fallbackSynopsis string
 		for _, line := range strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n") {
 			cand := cleanSingleLineTitle(line)
-			if !isGarbageTitle(cand) {
-				return cand
+			if isGarbageTitle(cand) {
+				continue
 			}
+			if IsSynopsisLine(cand) {
+				if fallbackSynopsis == "" {
+					fallbackSynopsis = cand
+				}
+				continue
+			}
+			return cand
+		}
+		if fallbackSynopsis != "" {
+			return fallbackSynopsis
 		}
 	}
 	return cleanSingleLineTitle(s)
@@ -754,6 +779,10 @@ func titleCompletenessScore(title string) int {
 	t := strings.TrimSpace(title)
 	if isGarbageTitle(t) {
 		return 0
+	}
+	// 「简介：」剧情摘要段落优先级必须低于任何正常片名，绝不允许合并时覆盖真实片名
+	if IsSynopsisLine(t) {
+		return 5
 	}
 	rc := utf8.RuneCountInString(t)
 	score := 20

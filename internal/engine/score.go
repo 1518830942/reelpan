@@ -68,7 +68,7 @@ var videoSignalTokens = []string{
 }
 
 var benignTitlePrefixes = []string{
-	"电影", "电视剧", "剧集", "动画", "动漫", "纪录片", "综艺", "短剧",
+	"电影", "电视剧", "剧集", "动画", "动漫", "纪录片", "综艺", "短剧", "番剧",
 	"新版", "老版", "经典", "高清", "超清", "蓝光", "国语", "粤语", "4k", "1080p",
 }
 
@@ -77,12 +77,17 @@ var benignTitleSuffixes = []string{
 	"高清", "超清", "国语", "粤语", "中字", "双语", "未删减", "导演剪辑", "加长版", "收藏版",
 }
 
+var (
+	reLeadingFansubTag = regexp.MustCompile(`[\[\]【】()（）「」][^\[\]【】()（）「」]{1,18}(?:字幕组|压制组|汉化组|译制组|影视|影院|电影网|资源站|资源网|分享|论坛|社区|出品|首发)[\[\]【】()（）「」]`)
+	reGenericPrefixHan = regexp.MustCompile(`(?:电视剧|纪录片|导演剪辑|未删减|流媒体|高分|热门|最新|院线|获奖|官方|电影|剧集|动画|动漫|综艺|短剧|番剧|网剧|美剧|英剧|日剧|韩剧|泰剧|港剧|台剧|新版|老版|旧版|原版|经典|高清|超清|蓝光|原盘|收藏|珍藏|修复|加长|正式|中字|双字|中英|双语|国语|粤语|台配|国配|简繁|特效|字幕|内封|外挂|音轨|无水印|全集|合集|完结|全季|更新|连载|中国|大陆|国产|香港|台湾|华语|欧美|美国|英国|法国|德国|日本|韩国|印度|泰国|俄罗斯|西班牙|意大利|加拿大|澳大利亚|剧情|喜剧|动作|爱情|科幻|悬疑|惊悚|恐怖|犯罪|奇幻|冒险|灾难|战争|历史|传记|家庭|歌舞|音乐|武侠|古装|灵异|丧尸|豆瓣|奥斯卡|柏林|戛纳|威尼斯|大片|佳片|新片|老片|猛片|神作|力作|巨制|译制|版本|版|片|剧|年|部|季|集)`)
+)
+
 // BuildQueryPlan 根据用户输入关键词与别名构造搜索扩展与相关性打分计划。
 func BuildQueryPlan(keyword string, aliases []string) *QueryPlan {
 	kw := strings.TrimSpace(keyword)
 	plan := &QueryPlan{
 		RawKeyword:    kw,
-		Primary:       makeMatchTerm(kw, 98),
+		Primary:       makeMatchTerm(kw, 104),
 		AllowNonVideo: hasNonVideoIntent(kw, aliases),
 	}
 
@@ -209,13 +214,18 @@ func BuildQueryPlan(keyword string, aliases []string) *QueryPlan {
 		}
 	}
 
-	// 4. 注入豆瓣/调用方别名（如外文原名、港台译名）
-	for _, al := range aliases {
+	// 4. 注入豆瓣/调用方别名（中文港台译名优先于英文拉丁别名，英文别名优先于假名等小语种原名）
+	orderedAliases := sortAliasesForPlan(aliases)
+	for _, al := range orderedAliases {
 		al = strings.TrimSpace(al)
 		if al == "" {
 			continue
 		}
-		mt := makeMatchTerm(al, 92)
+		alBaseScore := 89
+		if containsHan(al) {
+			alBaseScore = 95
+		}
+		mt := makeMatchTerm(al, alBaseScore)
 		if mt.compact == "" || seenCompact[mt.compact] {
 			continue
 		}
@@ -239,6 +249,46 @@ func BuildQueryPlan(keyword string, aliases []string) *QueryPlan {
 	return plan
 }
 
+func sortAliasesForPlan(aliases []string) []string {
+	if len(aliases) <= 1 {
+		return aliases
+	}
+	var cjk, ascii, other []string
+	for _, raw := range aliases {
+		a := strings.TrimSpace(raw)
+		if a == "" {
+			continue
+		}
+		switch {
+		case containsHan(a):
+			cjk = append(cjk, a)
+		case isPureASCIIText(a):
+			ascii = append(ascii, a)
+		default:
+			other = append(other, a)
+		}
+	}
+	out := make([]string, 0, len(aliases))
+	out = append(out, cjk...)
+	out = append(out, ascii...)
+	out = append(out, other...)
+	return out
+}
+
+func isPureASCIIText(s string) bool {
+	hasAlpha := false
+	for i := 0; i < len(s); i++ {
+		b := s[i]
+		if b >= 0x80 {
+			return false
+		}
+		if (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') {
+			hasAlpha = true
+		}
+	}
+	return hasAlpha
+}
+
 // ScoreAndClassifyResource 严格基于资源自身最终展示的 Title 与 Description 独立计算分数与分级（绝不借分）。
 func ScoreAndClassifyResource(res store.Resource, plan *QueryPlan) (store.Resource, bool) {
 	if plan == nil {
@@ -260,7 +310,17 @@ func ScoreAndClassifyResource(res store.Resource, plan *QueryPlan) (store.Resour
 		}
 	}
 
-	titleScore, titleMatched, seasonConflict := evaluateTextMatch(title, plan, true)
+	// 若标题本身其实是「简介：...」开头的长剧情摘要（例如文中提到“在冷藏库内发现了尸体”），按简介提及评估而非主片名命中
+	synopsisAsTitle := IsSynopsisLine(title)
+
+	var (
+		titleScore     int
+		titleMatched   bool
+		seasonConflict bool
+	)
+	if !synopsisAsTitle {
+		titleScore, titleMatched, seasonConflict = evaluateTextMatch(title, plan, true)
+	}
 
 	var baseScore int
 	var level string
@@ -269,8 +329,11 @@ func ScoreAndClassifyResource(res store.Resource, plan *QueryPlan) (store.Resour
 		level = "primary"
 		baseScore = titleScore
 	} else {
-		// Title 未命中（或季数明确冲突），回退检查 Description 是否顺带提及
+		// Title 未命中（或为剧情简介行 / 季数明确冲突），回退检查简介文本是否顺带提及
 		_, descMatched, _ := evaluateTextMatch(desc, plan, false)
+		if !descMatched && synopsisAsTitle {
+			_, descMatched, _ = evaluateTextMatch(title, plan, false)
+		}
 		if !descMatched && !(titleMatched && seasonConflict) {
 			return res, false
 		}
@@ -413,48 +476,59 @@ func evaluateTextMatch(text string, plan *QueryPlan, isTitle bool) (score int, m
 	}
 
 	// 检查主词
-	if ok, exact := matchTermInText(plan.Primary, fold, comp, isTitle); ok {
+	if ok, exact := matchTermInText(text, plan.Primary, fold, comp, isTitle); ok {
 		if !isTitle {
 			return 50, true, false
 		}
-		if exact {
-			return 100, true, false
-		}
 		if isEmbeddedInOtherCJKWord(fold, plan.Primary.fold) {
-			return 80, true, false
+			return 78, true, false
+		}
+		if exact {
+			return 108, true, false
 		}
 		return plan.Primary.baseScore, true, false
 	}
 
 	// 检查改写词（续集/季数/主副标题）
 	for _, v := range plan.Variants {
-		if ok, exact := matchTermInText(v, fold, comp, isTitle); ok {
+		if ok, exact := matchTermInText(text, v, fold, comp, isTitle); ok {
 			if !isTitle {
 				return 49, true, false
 			}
-			s := v.baseScore
-			if exact && s < 96 {
-				s += 2
+			if isEmbeddedInOtherCJKWord(fold, v.fold) {
+				return 78, true, false
 			}
-			if isEmbeddedInOtherCJKWord(fold, v.fold) && s > 80 {
-				s = 80
+			s := v.baseScore
+			if exact && s < 102 {
+				s += 3
 			}
 			return s, true, false
 		}
 	}
 
-	// 检查别名
+	// 检查别名（注意：能走到这里说明主词、改写词及排在前面的中文别名均未命中）
+	queryHasHan := containsHan(plan.Primary.raw)
 	for _, al := range plan.Aliases {
-		if ok, exact := matchTermInText(al, fold, comp, isTitle); ok {
+		if ok, exact := matchTermInText(text, al, fold, comp, isTitle); ok {
 			if !isTitle {
+				// 若用户搜的是中文片名，而简介里仅命中外文别名且标题自带另一部冲突中文片名，同样不纳入
+				if queryHasHan && !containsHan(al.raw) && hasConflictingLeadingChineseTitle(text, fold, al) {
+					continue
+				}
 				return 48, true, false
 			}
-			s := al.baseScore
-			if exact && s < 96 {
-				s += 3
+			// 核心防串台护栏：用户搜中文片名（如「冷藏」）时，若资源未命中任何中文主词/中文译名，
+			// 仅靠外文别名（如 Cold Storage）命中，但资源标题开头却明确写着另一部不同的中文片名（如「绿液惊魂 Cold Storage (2026)」），
+			// 说明这是英文撞名的另一部电影，直接拦截不作为命中！
+			if queryHasHan && !containsHan(al.raw) && hasConflictingLeadingChineseTitle(text, fold, al) {
+				continue
 			}
-			if isEmbeddedInOtherCJKWord(fold, al.fold) && s > 80 {
-				s = 80
+			if isEmbeddedInOtherCJKWord(fold, al.fold) {
+				return 76, true, false
+			}
+			s := al.baseScore
+			if exact && s < 98 {
+				s += 3
 			}
 			return s, true, false
 		}
@@ -463,7 +537,7 @@ func evaluateTextMatch(text string, plan *QueryPlan, isTitle bool) (score int, m
 	return 0, false, false
 }
 
-func matchTermInText(mt matchTerm, textFold, textCompact string, isTitle bool) (matched bool, exact bool) {
+func matchTermInText(rawText string, mt matchTerm, textFold, textCompact string, isTitle bool) (matched bool, exact bool) {
 	if mt.compact == "" {
 		return false, false
 	}
@@ -476,17 +550,167 @@ func matchTermInText(mt matchTerm, textFold, textCompact string, isTitle bool) (
 	if !strings.Contains(textCompact, mt.compact) {
 		return false, false
 	}
-	if isTitle && textCompact == mt.compact {
+	if !isTitle {
+		return true, false
+	}
+	if textCompact == mt.compact {
 		return true, true
 	}
-	// 判断标题首部核心片名是否与关键词完全对齐（例如 "无人生还 (2015) 1080p..."）
-	if isTitle && strings.HasPrefix(textCompact, mt.compact) {
-		rest := strings.TrimPrefix(textCompact, mt.compact)
-		if rest == "" || (len(rest) >= 4 && rest[0] >= '0' && rest[0] <= '9') {
-			return true, true
-		}
+	if isCoreTitleExactMatch(rawText, textFold, textCompact, mt) {
+		return true, true
 	}
 	return true, false
+}
+
+// isCoreTitleExactMatch 判断关键词是否为资源标题的核心主片名（兼容「[电影] 冷藏 (2026)」「《冷藏》」「[冷藏/全家就弑你家]」等常见网盘命名格式）。
+func isCoreTitleExactMatch(rawText, textFold, textCompact string, mt matchTerm) bool {
+	// 1. 剥离年份与通用修饰前缀后位于标题首部，且紧跟年份或非汉字/非字母边界
+	trimmedComp := stripBenignLeadingCompact(textCompact)
+	if strings.HasPrefix(trimmedComp, mt.compact) {
+		rest := strings.TrimPrefix(trimmedComp, mt.compact)
+		if rest == "" || (len(rest) >= 4 && rest[0] >= '0' && rest[0] <= '9') {
+			return true
+		}
+	}
+
+	// 2. 在折叠文本中出现且紧邻左右均为书名号/方括号/空格/分隔符（且不被其他汉字包裹）
+	if mt.fold != "" {
+		if idx := strings.Index(textFold, mt.fold); idx >= 0 {
+			before := textFold[:idx]
+			after := textFold[idx+len(mt.fold):]
+
+			leftClean := isCleanTitleLeftBoundary(before)
+			rightClean := isCleanTitleRightBoundary(after)
+			if leftClean && rightClean && !isEmbeddedInOtherCJKWord(textFold, mt.fold) {
+				return true
+			}
+		}
+	}
+	_ = rawText
+	return false
+}
+
+func stripBenignLeadingCompact(comp string) string {
+	s := comp
+	changed := true
+	for changed && len(s) > 0 {
+		changed = false
+		if len(s) > 4 && (strings.HasPrefix(s, "19") || strings.HasPrefix(s, "20")) &&
+			isASCIIDigit(s[2]) && isASCIIDigit(s[3]) {
+			s = s[4:]
+			changed = true
+			continue
+		}
+		for _, pfx := range benignTitlePrefixes {
+			if strings.HasPrefix(s, pfx) && len(s) > len(pfx) {
+				s = s[len(pfx):]
+				changed = true
+				break
+			}
+		}
+	}
+	return s
+}
+
+func isCleanTitleLeftBoundary(before string) bool {
+	t := strings.TrimSpace(before)
+	if t == "" {
+		return true
+	}
+	r, _ := utf8.DecodeLastRuneInString(t)
+	switch r {
+	case '[', ']', '【', '】', '《', '「', '『', '(', '（', ':', '：', '·', '|', '丨', '/':
+		// 仅在左侧前缀不超过 24 个字符（例如 "[电影] "、"2026日本恐怖电影《"）时视为主片名位置
+		return utf8.RuneCountInString(t) <= 24
+	}
+	return false
+}
+
+func isCleanTitleRightBoundary(after string) bool {
+	t := strings.TrimSpace(after)
+	if t == "" {
+		return true
+	}
+	r, _ := utf8.DecodeRuneInString(t)
+	if r >= '0' && r <= '9' {
+		return true
+	}
+	switch r {
+	case ')', '）', ']', '】', '》', '」', '』', '(', '（', '[', '【', '/', '|', '丨', '-', '—', ':', '：', ',', '，', '.':
+		return true
+	}
+	// 如「《冷藏 チルド》」或「无人生还 And Then There Were None」：中文主名后紧跟空格与外文原名
+	if len(after) > 0 && (after[0] == ' ' || after[0] == '\t') && !unicode.Is(unicode.Han, r) {
+		return true
+	}
+	return false
+}
+
+// hasConflictingLeadingChineseTitle 检测外文别名命中前是否带有另一部截然不同的中文专有片名（例如搜「冷藏」却遇到「绿液惊魂 Cold Storage (2026)」）。
+func hasConflictingLeadingChineseTitle(rawTitle, textFold string, al matchTerm) bool {
+	anchorPos := locateForeignAliasPos(textFold, al.fold)
+	if anchorPos <= 0 {
+		return false
+	}
+	prefix := textFold[:anchorPos]
+	if !containsHan(prefix) {
+		return false
+	}
+
+	// 1. 先剔除开头的字幕组/压制组/资源站标签（如【幻月字幕组】、[人人影视]）
+	cleaned := reLeadingFansubTag.ReplaceAllString(prefix, " ")
+
+	// 2. 提取所有汉字并剥离通用影视/地区/类型修饰词（如「高清」「日本」「恐怖」「电影」）
+	var hanBuf strings.Builder
+	for _, r := range cleaned {
+		if unicode.Is(unicode.Han, r) {
+			hanBuf.WriteRune(r)
+		} else {
+			hanBuf.WriteByte(' ')
+		}
+	}
+	rem := reGenericPrefixHan.ReplaceAllString(hanBuf.String(), "")
+	rem = strings.TrimSpace(strings.ReplaceAll(rem, " ", ""))
+
+	// 若剥离通用修饰词后仍残留 >=2 个连续汉字（如「绿液惊魂」），判定为另一部冲突中文片名
+	return utf8.RuneCountInString(rem) >= 2
+}
+
+func locateForeignAliasPos(textFold, aliasFold string) int {
+	if aliasFold == "" {
+		return -1
+	}
+	if pos := strings.Index(textFold, aliasFold); pos >= 0 {
+		return pos
+	}
+	// 兼容点号/下划线分隔的英文发布名（如 "绿液惊魂.Cold.Storage.2026" 匹配 "cold storage"）
+	var firstWord strings.Builder
+	for i := 0; i < len(aliasFold); i++ {
+		if isASCIIAlphaNum(aliasFold[i]) {
+			firstWord.WriteByte(aliasFold[i])
+		} else if firstWord.Len() > 0 {
+			break
+		}
+	}
+	w := firstWord.String()
+	if len(w) >= 2 {
+		start := 0
+		for {
+			idx := strings.Index(textFold[start:], w)
+			if idx < 0 {
+				break
+			}
+			pos := start + idx
+			end := pos + len(w)
+			leftOK := pos == 0 || !isASCIIAlphaNum(textFold[pos-1])
+			rightOK := end == len(textFold) || !isASCIIAlphaNum(textFold[end])
+			if leftOK && rightOK {
+				return pos
+			}
+			start = pos + 1
+		}
+	}
+	return -1
 }
 
 // isEmbeddedInOtherCJKWord 检测中文关键词是否被包裹在另一个更长的专有名词中（如搜 "无人生还" 遇到 "京师无人生还"）。

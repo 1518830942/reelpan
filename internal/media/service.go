@@ -335,14 +335,15 @@ func mergeMediaSuggestions(doubanItems, maoyanItems []SuggestItem) []SuggestItem
 	return out
 }
 
-// ResolveAliases 将中文片名、英文片名或纯拼音扩展为高置信度的中英双语检索关键词组（辅助搜盘引擎提升召回率）。
+// ResolveAliases 将中文片名、英文片名或纯拼音扩展为高置信度的中英双语检索关键词组（辅助搜盘引擎提升召回率），
+// 严格按首选作品年份锚定消歧，防止不同年份的同名异片（如 2026《冷藏 チルド》与 2010《冷藏 Cold Storage》）串台污染别名。
 func (s *Service) ResolveAliases(ctx context.Context, keyword string) []string {
 	kw := strings.TrimSpace(keyword)
 	if kw == "" {
 		return nil
 	}
 
-	cacheKey := "media:aliases:v1:" + strings.ToLower(kw)
+	cacheKey := "media:aliases:v2:" + strings.ToLower(kw)
 	if s.st != nil {
 		if cached, ok := s.st.GetCache(cacheKey); ok {
 			var list []string
@@ -371,38 +372,93 @@ func (s *Service) ResolveAliases(ctx context.Context, keyword string) []string {
 		}
 	}
 
-	// 2. 通过 Suggest（豆瓣 + 猫眼拼音）解析中英文片名与别名
+	// 2. 通过 Suggest（豆瓣 + 猫眼拼音）解析中英文片名与别名，并严格锁定单一同名主作品防异片串台
 	rctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
 
 	suggestions, _ := s.Suggest(rctx, kw, 8)
 	matchedExact := false
-	var matchedDoubanID, matchedMediaType string
+	var matchedDoubanID, matchedMediaType, anchorYear, anchorTitleKey string
 
-	for _, sug := range suggestions {
-		if sug.Source == "history" {
+	// 2a. 优先寻找片名精确一致的首选条目（豆瓣热度优先于猫眼老片）
+	primaryIdx := -1
+	for i, sug := range suggestions {
+		if sug.Source == "history" || normalizeTitleKey(sug.Title) != normKW {
 			continue
 		}
-		if normalizeTitleKey(sug.Title) == normKW {
-			matchedExact = true
-			collected = append(collected, sug.Title)
+		if primaryIdx < 0 || (suggestions[primaryIdx].Source != "douban" && sug.Source == "douban") {
+			primaryIdx = i
+		}
+		if suggestions[primaryIdx].Source == "douban" {
+			break
+		}
+	}
+
+	if primaryIdx >= 0 {
+		matchedExact = true
+		anchor := suggestions[primaryIdx]
+		anchorYear = strings.TrimSpace(anchor.Year)
+		anchorTitleKey = normalizeTitleKey(anchor.Title)
+		collected = append(collected, anchor.Title)
+		collected = append(collected, anchor.Aliases...)
+		if anchor.Source == "douban" {
+			matchedDoubanID = anchor.MediaID
+			matchedMediaType = anchor.MediaType
+		}
+
+		// 仅合并年份兼容（同一年份或其中一方未标年份）的同一部作品补充别名，绝不合并不同年份的同名异片
+		for i, sug := range suggestions {
+			if i == primaryIdx || sug.Source == "history" || normalizeTitleKey(sug.Title) != anchorTitleKey {
+				continue
+			}
+			sugYear := strings.TrimSpace(sug.Year)
+			if anchorYear != "" && sugYear != "" && anchorYear != sugYear {
+				continue
+			}
+			if anchorYear == "" && sugYear != "" {
+				anchorYear = sugYear
+			}
 			collected = append(collected, sug.Aliases...)
 			if sug.Source == "douban" && matchedDoubanID == "" {
 				matchedDoubanID = sug.MediaID
 				matchedMediaType = sug.MediaType
 			}
-			continue
 		}
-		for _, al := range sug.Aliases {
-			if strings.EqualFold(strings.TrimSpace(al), kw) || normalizeTitleKey(al) == normKW {
-				matchedExact = true
-				collected = append(collected, sug.Title)
-				collected = append(collected, sug.Aliases...)
-				if sug.Source == "douban" && matchedDoubanID == "" {
-					matchedDoubanID = sug.MediaID
-					matchedMediaType = sug.MediaType
+	} else {
+		// 2b. 片名未直接命中时，再匹配外文原名或港台译名精确命中项（同样按首条高置信度作品锁定年份）
+		aliasIdx := -1
+		for i, sug := range suggestions {
+			if sug.Source == "history" {
+				continue
+			}
+			hit := false
+			for _, al := range sug.Aliases {
+				if strings.EqualFold(strings.TrimSpace(al), kw) || normalizeTitleKey(al) == normKW {
+					hit = true
+					break
 				}
+			}
+			if !hit {
+				continue
+			}
+			if aliasIdx < 0 || (suggestions[aliasIdx].Source != "douban" && sug.Source == "douban") {
+				aliasIdx = i
+			}
+			if suggestions[aliasIdx].Source == "douban" {
 				break
+			}
+		}
+
+		if aliasIdx >= 0 {
+			matchedExact = true
+			anchor := suggestions[aliasIdx]
+			anchorYear = strings.TrimSpace(anchor.Year)
+			anchorTitleKey = normalizeTitleKey(anchor.Title)
+			collected = append(collected, anchor.Title)
+			collected = append(collected, anchor.Aliases...)
+			if anchor.Source == "douban" {
+				matchedDoubanID = anchor.MediaID
+				matchedMediaType = anchor.MediaType
 			}
 		}
 	}
@@ -423,8 +479,9 @@ func (s *Service) ResolveAliases(ctx context.Context, keyword string) []string {
 		}
 	}
 
-	// 若命中了豆瓣条目但联想接口未返回外文别名（例如回退到了移动端微信搜索接口），尝试快速读取详情补齐原名与港台译名
-	if len(uniqueStrings(collected)) <= 1 && matchedDoubanID != "" {
+	// 若命中了豆瓣条目，但联想接口仅返回了假名/小语种原名而缺少英文别名或港台中文译名（例如 2026《冷藏》联想仅含「チルド」，详情含「全家就弑你家 / AnyMart」），
+	// 快速读取详情（24h 本地缓存）补齐高召回率港台译名与英文片名。
+	if matchedDoubanID != "" && (!hasASCIIAlias(kw, collected) || len(uniqueStrings(collected)) <= 2) {
 		dctx, dcancel := context.WithTimeout(rctx, 2*time.Second)
 		if det, err := s.fetchDoubanDetail(dctx, matchedMediaType, matchedDoubanID); err == nil && det != nil {
 			if det.OriginalTitle != "" {
@@ -435,7 +492,8 @@ func (s *Service) ResolveAliases(ctx context.Context, keyword string) []string {
 		dcancel()
 	}
 
-	finalList := make([]string, 0, 6)
+	// 按「输入原词 -> 港台/中文译名 -> 英文/拉丁别名 -> 其他语种原名」优先级排列，确保网盘二次补查优先命中高产词
+	deduped := make([]string, 0, 8)
 	seen := make(map[string]struct{}, 8)
 	for _, item := range collected {
 		t := strings.TrimSpace(regionSuffixRegex.ReplaceAllString(strings.TrimSpace(item), ""))
@@ -447,14 +505,13 @@ func (s *Service) ResolveAliases(ctx context.Context, keyword string) []string {
 			continue
 		}
 		seen[key] = struct{}{}
-		finalList = append(finalList, t)
-		if len(finalList) >= 6 {
-			break
-		}
+		deduped = append(deduped, t)
 	}
-	if len(finalList) == 0 {
-		finalList = []string{kw}
+	if len(deduped) == 0 {
+		return []string{kw}
 	}
+
+	finalList := prioritizeResolvedAliases(kw, deduped, 6)
 
 	if len(finalList) > 1 && s.st != nil {
 		if payload, err := json.Marshal(finalList); err == nil {
@@ -462,6 +519,51 @@ func (s *Service) ResolveAliases(ctx context.Context, keyword string) []string {
 		}
 	}
 	return finalList
+}
+
+func hasASCIIAlias(kw string, items []string) bool {
+	kwNorm := normalizeTitleKey(kw)
+	for _, it := range items {
+		t := strings.TrimSpace(it)
+		if t == "" || normalizeTitleKey(t) == kwNorm {
+			continue
+		}
+		if isPureASCIIAlphaNum(t) {
+			return true
+		}
+	}
+	return false
+}
+
+func prioritizeResolvedAliases(kw string, deduped []string, maxLen int) []string {
+	if len(deduped) <= 1 {
+		return deduped
+	}
+	kwLower := strings.ToLower(strings.TrimSpace(kw))
+	var head, cjkList, asciiList, otherList []string
+	for _, item := range deduped {
+		if strings.ToLower(item) == kwLower && len(head) == 0 {
+			head = append(head, item)
+			continue
+		}
+		switch {
+		case containsHan(item):
+			cjkList = append(cjkList, item)
+		case isPureASCIIAlphaNum(item):
+			asciiList = append(asciiList, item)
+		default:
+			otherList = append(otherList, item)
+		}
+	}
+	merged := make([]string, 0, len(deduped))
+	merged = append(merged, head...)
+	merged = append(merged, cjkList...)
+	merged = append(merged, asciiList...)
+	merged = append(merged, otherList...)
+	if len(merged) > maxLen {
+		merged = merged[:maxLen]
+	}
+	return merged
 }
 
 // HotSeedKeywords 生成用于热搜榜冷启动与热门预热的精选影视关键词列表。

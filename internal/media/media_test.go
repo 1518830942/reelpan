@@ -801,3 +801,56 @@ func TestAllUnrated4ProbesCursorProgressAndFallbacks(t *testing.T) {
 		t.Errorf("expected flight key to be cleaned up after panic, got val=%q err=%v", string(val), err)
 	}
 }
+
+func TestResolveAliases_HomonymDisambiguationAndDetailEnrichment(t *testing.T) {
+	svc := NewService(newTestStore(t), netrouter.NewRouter(""))
+
+	svc.directDoer = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch {
+		case strings.Contains(req.URL.Path, "/j/subject_suggest"):
+			// 豆瓣首选返回 2026 日本新片《冷藏》（联想仅给假名原名「チルド」）
+			return jsonHTTPResp(http.StatusOK, `[
+				{"id": "37425898", "title": "冷藏", "sub_title": "チルド", "year": "2026", "type": "movie", "img": "https://img3.doubanio.com/view/photo/s_ratio_poster/public/p2932201020.jpg"}
+			]`), nil
+		case strings.Contains(req.URL.Path, "/ajax/search"):
+			// 猫眼返回 2010 同名老片《冷藏》（英文名 Cold Storage，与 2026 另一部《绿液惊魂 Cold Storage》撞名）
+			return jsonHTTPResp(http.StatusOK, `{
+				"movies": {
+					"list": [
+						{"id": 317969, "nm": "冷藏", "enm": "Cold Storage", "rt": "2010-01-01", "cat": "惊悚"}
+					]
+				}
+			}`), nil
+		case strings.Contains(req.URL.Path, "/rexxar/api/v2/movie/37425898"):
+			// 豆瓣详情返回 2026《冷藏》真实的港台译名与国际英文片名
+			return jsonHTTPResp(http.StatusOK, `{
+				"id": "37425898",
+				"title": "冷藏",
+				"original_title": "チルド",
+				"aka": ["全家就弑你家(台)", "AnyMart"],
+				"year": "2026"
+			}`), nil
+		}
+		return jsonHTTPResp(http.StatusNotFound, `{}`), nil
+	})
+
+	got := svc.ResolveAliases(context.Background(), "冷藏")
+
+	// 1. 绝不能把 2010 同名异片的 "Cold Storage" 混入 2026《冷藏》别名组
+	for _, a := range got {
+		if strings.EqualFold(a, "Cold Storage") {
+			t.Fatalf("homonym alias cross-contamination: 2010 'Cold Storage' leaked into 2026 '冷藏' aliases: %v", got)
+		}
+	}
+
+	// 2. 必须自动通过豆瓣详情补齐港台译名「全家就弑你家」与英文名「AnyMart」，且排在假名「チルド」之前
+	if !slices.Contains(got, "全家就弑你家") || !slices.Contains(got, "AnyMart") {
+		t.Fatalf("expected detail-enriched aliases '全家就弑你家' and 'AnyMart', got %v", got)
+	}
+	idxCJK := slices.Index(got, "全家就弑你家")
+	idxASC := slices.Index(got, "AnyMart")
+	idxKana := slices.Index(got, "チルド")
+	if idxKana >= 0 && (idxCJK > idxKana || idxASC > idxKana) {
+		t.Errorf("expected CJK/ASCII aliases prioritized ahead of kana for PanSou secondary fetch, got %v", got)
+	}
+}
