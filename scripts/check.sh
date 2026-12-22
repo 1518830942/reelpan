@@ -61,7 +61,8 @@ go test -race ./internal/...
 
 echo "==> [5/5] 单二进制内嵌前端编译验证 (CGO_ENABLED=0)"
 mkdir -p bin
-CGO_ENABLED=0 go build -trimpath -o bin/reelpan ./cmd/reelpan
+CGO_ENABLED=0 go build -trimpath -o bin/reelpan.tmp ./cmd/reelpan
+mv -f bin/reelpan.tmp bin/reelpan
 test -x bin/reelpan
 
 echo "ALL CHECKS PASSED."

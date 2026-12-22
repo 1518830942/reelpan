@@ -566,7 +566,93 @@ func prioritizeResolvedAliases(kw string, deduped []string, maxLen int) []string
 	return merged
 }
 
-// HotSeedKeywords 生成用于热搜榜冷启动与热门预热的精选影视关键词列表。
+// NetworkTrending 获取纯网络实时热点电影榜单（完全不混入本地个人搜索历史或个人片单）：
+// - mode="realtime"（兼容 "24h"）：优先拉取豆瓣「实时热门电影」(movie_real_time_hotest)，不足部分由「院线正在热映」与猫眼实时榜补齐；
+// - mode="popular"（兼容 "all"/"hot"）：优先拉取豆瓣「近期热门电影」(movie_hot)，不足部分由「一周口碑电影榜」补齐。
+func (s *Service) NetworkTrending(ctx context.Context, mode string, limit int) []TrendingItem {
+	if limit <= 0 {
+		limit = 12
+	}
+	if limit > 30 {
+		limit = 30
+	}
+
+	out := make([]TrendingItem, 0, limit)
+	seen := make(map[string]struct{}, limit*2)
+
+	addCard := func(title string, rating float64, year string) {
+		if len(out) >= limit {
+			return
+		}
+		t := strings.TrimSpace(title)
+		if t == "" || len([]rune(t)) < 2 {
+			return
+		}
+		key := strings.ToLower(t)
+		if _, exists := seen[key]; exists {
+			return
+		}
+		seen[key] = struct{}{}
+		out = append(out, TrendingItem{
+			Keyword: t,
+			Rating:  rating,
+			Year:    strings.TrimSpace(year),
+			Count:   int64(limit - len(out)),
+		})
+	}
+
+	tctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+
+	normMode := strings.ToLower(strings.TrimSpace(mode))
+	isPopular := normMode == "popular" || normMode == "hot" || normMode == "all"
+
+	if !isPopular {
+		// 1. 实时热榜：豆瓣全网实时关注热度电影 (movie_real_time_hotest) -> 院线热映 -> 猫眼票房榜
+		fetcher := s.makeCollectionFetcher(tctx, "movie_real_time_hotest", "movie", false, false)
+		if slots, _, err := fetcher(0, limit); err == nil {
+			for _, sl := range slots {
+				if sl.valid {
+					addCard(sl.card.Title, sl.card.Rating, sl.card.Year)
+				}
+			}
+		}
+		for _, catID := range []string{"movie_showing", "maoyan_boxoffice", "movie_hot"} {
+			if len(out) >= limit {
+				break
+			}
+			if page, err := s.Discover(tctx, DiscoverParams{Main: catID, Limit: limit}); err == nil {
+				for _, it := range page.Items {
+					addCard(it.Title, it.Rating, it.Year)
+				}
+			}
+		}
+	} else {
+		// 2. 近期热门：豆瓣近期热门流媒体/新片 (movie_hot) -> 一周口碑电影榜 (movie_weekly)
+		for _, catID := range []string{"movie_hot", "movie_weekly", "movie_showing"} {
+			if len(out) >= limit {
+				break
+			}
+			if page, err := s.Discover(tctx, DiscoverParams{Main: catID, Limit: limit}); err == nil {
+				for _, it := range page.Items {
+					addCard(it.Title, it.Rating, it.Year)
+				}
+			}
+		}
+	}
+
+	// 仅当离线或上游全部不可达导致结果仍不足时，才用内置经典电影兜底
+	for _, fb := range fallbackHotSeeds {
+		if len(out) >= limit {
+			break
+		}
+		addCard(fb, 0, "")
+	}
+
+	return out
+}
+
+// HotSeedKeywords 生成用于热门预热的纯网络精选影视关键词列表（不混入个人本地搜索历史）。
 func (s *Service) HotSeedKeywords(ctx context.Context, limit int) []string {
 	if limit <= 0 {
 		limit = 12
@@ -574,59 +660,12 @@ func (s *Service) HotSeedKeywords(ctx context.Context, limit int) []string {
 	if limit > 50 {
 		limit = 50
 	}
-
-	seeds := make([]string, 0, limit*2)
-	addSeed := func(title string) {
-		t := strings.TrimSpace(title)
-		if t != "" && len([]rune(t)) >= 2 {
-			seeds = append(seeds, t)
-		}
+	trending := s.NetworkTrending(ctx, "popular", limit)
+	out := make([]string, 0, len(trending))
+	for _, item := range trending {
+		out = append(out, item.Keyword)
 	}
-
-	if s.st != nil {
-		if hot, err := s.st.HotKeywords("24h", limit); err == nil {
-			for _, h := range hot {
-				addSeed(h.Keyword)
-			}
-		}
-		if wl, err := s.st.ListWatchlist("want"); err == nil {
-			for _, w := range wl {
-				addSeed(w.Title)
-				if len(uniqueStrings(seeds)) >= limit {
-					break
-				}
-			}
-		}
-	}
-
-	if len(uniqueStrings(seeds)) < limit {
-		hctx, cancel := context.WithTimeout(ctx, 3500*time.Millisecond)
-		for _, catID := range []string{"movie_hot", "tv_drama", "maoyan_boxoffice"} {
-			page, err := s.Discover(hctx, DiscoverParams{
-				Main:  catID,
-				Limit: limit,
-			})
-			if err == nil {
-				for _, it := range page.Items {
-					addSeed(it.Title)
-				}
-			}
-			if len(uniqueStrings(seeds)) >= limit {
-				break
-			}
-		}
-		cancel()
-	}
-
-	for _, fb := range fallbackHotSeeds {
-		addSeed(fb)
-	}
-
-	uniq := uniqueStrings(seeds)
-	if len(uniq) > limit {
-		uniq = uniq[:limit]
-	}
-	return uniq
+	return out
 }
 
 func (s *Service) fetchRawWithFlight(_ context.Context, flightKey string, fn func() ([]byte, error)) ([]byte, error) {

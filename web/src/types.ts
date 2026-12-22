@@ -21,8 +21,12 @@ export interface SuggestItem {
   aliases?: string[];
 }
 
+export type HotWindowMode = 'realtime' | 'popular' | '24h' | 'all';
+
 export interface HotKeywordItem {
   keyword: string;
+  rating?: number;
+  year?: string;
   count: number;
 }
 

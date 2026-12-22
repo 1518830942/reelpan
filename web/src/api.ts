@@ -8,6 +8,7 @@ import type {
   FileNode,
   HealthResponse,
   HotKeywordItem,
+  HotWindowMode,
   MediaDetail,
   Resource,
   ResourceDetailResponse,
@@ -218,10 +219,10 @@ export async function getSearchSuggest(
   return { items: Array.isArray(data.items) ? data.items : [] };
 }
 
-// 3. Hot Search
+// 3. Hot Search (Pure Network Trending Movies)
 export async function getHotSearches(
-  window: '24h' | 'all' = '24h',
-  limit = 10
+  window: HotWindowMode = 'realtime',
+  limit = 12
 ): Promise<{ items: HotKeywordItem[] }> {
   const params = new URLSearchParams({
     window,

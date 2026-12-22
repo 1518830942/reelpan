@@ -86,6 +86,14 @@ type SuggestItem struct {
 	Aliases   []string `json:"aliases,omitempty"`
 }
 
+// TrendingItem 表示全网实时关注/近期热门的焦点电影条目（纯网络热度数据，不混入个人本地搜索历史）。
+type TrendingItem struct {
+	Keyword string  `json:"keyword"`
+	Rating  float64 `json:"rating,omitempty"`
+	Year    string  `json:"year,omitempty"`
+	Count   int64   `json:"count"`
+}
+
 var (
 	ErrInvalidMediaID      = errors.New("非法的影视条目编号")
 	ErrUnsupportedCategory = errors.New("不支持的影视榜单分类")

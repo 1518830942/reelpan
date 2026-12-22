@@ -198,43 +198,26 @@ func (s *Server) handleSuggest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleHot(w http.ResponseWriter, r *http.Request) {
-	window := strings.TrimSpace(r.URL.Query().Get("window"))
-	if window != "24h" && window != "all" {
-		window = "24h"
+	window := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("window")))
+	switch window {
+	case "popular", "hot", "all":
+		window = "popular"
+	default:
+		window = "realtime"
 	}
-	limit := parseInt(r.URL.Query().Get("limit"), 10, 1, 20)
+	limit := parseInt(r.URL.Query().Get("limit"), 12, 1, 24)
 
-	type hotEntry struct {
-		Keyword string `json:"keyword"`
-		Count   int64  `json:"count"`
+	var items []media.TrendingItem
+	if s.deps.Media != nil {
+		items = s.deps.Media.NetworkTrending(r.Context(), window, limit)
 	}
-	out := make([]hotEntry, 0, limit)
-	seen := make(map[string]bool, limit)
-
-	hist, _ := s.deps.Store.HotKeywords(window, limit)
-	for _, h := range hist {
-		key := strings.ToLower(strings.TrimSpace(h.Keyword))
-		if key == "" || seen[key] {
-			continue
-		}
-		seen[key] = true
-		out = append(out, hotEntry{Keyword: h.Keyword, Count: h.Count})
+	if items == nil {
+		items = []media.TrendingItem{}
 	}
-	if len(out) < limit && s.deps.Media != nil {
-		seeds := s.deps.Media.HotSeedKeywords(r.Context(), limit*2)
-		for _, kw := range seeds {
-			if len(out) >= limit {
-				break
-			}
-			key := strings.ToLower(strings.TrimSpace(kw))
-			if key == "" || seen[key] {
-				continue
-			}
-			seen[key] = true
-			out = append(out, hotEntry{Keyword: kw, Count: 1})
-		}
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": out})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"window": window,
+		"items":  items,
+	})
 }
 
 func (s *Server) handleDiscoveryCatalog(w http.ResponseWriter, _ *http.Request) {

@@ -63,7 +63,18 @@ func newTestServer(t *testing.T) (*Server, *store.Store) {
 }
 
 func TestServerSecurityLANAndCRUD(t *testing.T) {
-	srv, _ := newTestServer(t)
+	srv, st := newTestServer(t)
+
+	// 0. /api/v1/search/hot 绝不泄露本地个人搜索历史（如 AnyMart）
+	for range 5 {
+		_ = st.RecordSearch("AnyMart", 20)
+	}
+	hotReq := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8787/api/v1/search/hot?window=all&limit=6", nil)
+	hotRec := httptest.NewRecorder()
+	srv.ServeHTTP(hotRec, hotReq)
+	if hotRec.Code != http.StatusOK || strings.Contains(hotRec.Body.String(), "AnyMart") {
+		t.Fatalf("expected /api/v1/search/hot 200 without local search history 'AnyMart', got %d: %s", hotRec.Code, hotRec.Body.String())
+	}
 
 	// 1. 跨站 Origin 必须返回 403
 	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8787/api/v1/library/wishes", strings.NewReader(`{"title":"控方证人"}`))

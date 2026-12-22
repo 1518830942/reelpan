@@ -616,10 +616,10 @@ func TestBilingualAndPinyinSuggestAndResolveAliases(t *testing.T) {
 		t.Errorf("expected local history item 星际迷航 in suggestions: %+v", sug3)
 	}
 
-	// 4. HotSeedKeywords 返回充足种子热词
+	// 4. HotSeedKeywords 返回充足纯网络/兜底热词，且绝不混入个人本地搜索历史（如 "星际迷航"）
 	seeds := svc.HotSeedKeywords(ctx, 8)
-	if len(seeds) != 8 || seeds[0] != "星际迷航" {
-		t.Errorf("unexpected HotSeedKeywords: %v", seeds)
+	if len(seeds) != 8 || slices.Contains(seeds, "星际迷航") {
+		t.Errorf("expected 8 pure network/seed keywords without local history '星际迷航', got: %v", seeds)
 	}
 }
 
@@ -852,5 +852,74 @@ func TestResolveAliases_HomonymDisambiguationAndDetailEnrichment(t *testing.T) {
 	idxKana := slices.Index(got, "チルド")
 	if idxKana >= 0 && (idxCJK > idxKana || idxASC > idxKana) {
 		t.Errorf("expected CJK/ASCII aliases prioritized ahead of kana for PanSou secondary fetch, got %v", got)
+	}
+}
+
+func TestNetworkTrending_PureNetworkIgnoresLocalHistory(t *testing.T) {
+	st := newTestStore(t)
+	// 故意向本地数据库写入高频搜索记录与个人想看片单，验证首页热点榜单绝不混入个人记录
+	for range 20 {
+		_ = st.RecordSearch("AnyMart", 50)
+		_ = st.RecordSearch("本地测试搜索词", 10)
+	}
+	_, _ = st.UpsertWatchlist(store.WatchlistItem{
+		MediaID: "999999",
+		Source:  "douban",
+		Title:   "本地私人想看条目",
+		Status:  "want",
+	})
+
+	svc := NewService(st, netrouter.NewRouter(""))
+	svc.directDoer = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch {
+		case strings.Contains(req.URL.Path, "/subject_collection/movie_real_time_hotest/items"):
+			return jsonHTTPResp(http.StatusOK, `{
+				"start": 0, "count": 10, "total": 2,
+				"subject_collection_items": [
+					{"id": "101", "title": "悲惨世界", "year": "2026", "rating": {"value": 8.4, "count": 9000}},
+					{"id": "102", "title": "以他人之名", "year": "2026", "rating": {"value": 8.5, "count": 26000}}
+				]
+			}`), nil
+		case strings.Contains(req.URL.Path, "/subject_collection/movie_showing/items"):
+			return jsonHTTPResp(http.StatusOK, `{
+				"start": 0, "count": 10, "total": 2,
+				"subject_collection_items": [
+					{"id": "102", "title": "以他人之名", "year": "2026", "rating": {"value": 8.5, "count": 26000}},
+					{"id": "103", "title": "沧海琴声", "year": "2026", "rating": {"value": 8.0, "count": 3100}}
+				]
+			}`), nil
+		case strings.Contains(req.URL.Path, "/subject_collection/movie_hot_gaia/items"):
+			return jsonHTTPResp(http.StatusOK, `{
+				"start": 0, "count": 10, "total": 2,
+				"subject_collection_items": [
+					{"id": "201", "title": "峡湾", "year": "2026", "rating": {"value": 8.0, "count": 5000}},
+					{"id": "202", "title": "可能的爱", "year": "2026", "rating": {"value": 8.6, "count": 12000}}
+				]
+			}`), nil
+		default:
+			return jsonHTTPResp(http.StatusOK, `{"start":0,"count":0,"total":0,"subject_collection_items":[]}`), nil
+		}
+	})
+
+	ctx := context.Background()
+	realtime := svc.NetworkTrending(ctx, "realtime", 3)
+	if len(realtime) != 3 {
+		t.Fatalf("expected 3 realtime items, got %d: %+v", len(realtime), realtime)
+	}
+	if realtime[0].Keyword != "悲惨世界" || realtime[0].Rating != 8.4 || realtime[2].Keyword != "沧海琴声" {
+		t.Errorf("unexpected realtime trending order/ratings: %+v", realtime)
+	}
+
+	popular := svc.NetworkTrending(ctx, "popular", 2)
+	if len(popular) != 2 || popular[0].Keyword != "峡湾" || popular[1].Keyword != "可能的爱" {
+		t.Errorf("unexpected popular trending items: %+v", popular)
+	}
+
+	for _, list := range [][]TrendingItem{realtime, popular} {
+		for _, item := range list {
+			if item.Keyword == "AnyMart" || item.Keyword == "本地测试搜索词" || item.Keyword == "本地私人想看条目" {
+				t.Fatalf("local history/watchlist leaked into pure network trending: %+v", item)
+			}
+		}
 	}
 }

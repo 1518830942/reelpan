@@ -740,14 +740,23 @@ describe('影盘 ReelPan 双端前端红线与核心交互单元测试', () => {
 
   it('6. 首页 6 大排行直达、发现页 URL 筛选同步与加载更多、以及顶栏「求片登记」实时刷新片单库', async () => {
     const discoverUrls: string[] = [];
+    const hotUrls: string[] = [];
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = resolveFetchUrl(input);
       const method = init?.method || 'GET';
 
       if (url.startsWith('/api/v1/search/hot')) {
+        hotUrls.push(url);
+        if (url.includes('window=popular')) {
+          return makeJsonResponse({
+            window: 'popular',
+            items: [{ keyword: '可能的爱', rating: 8.6, count: 12 }],
+          });
+        }
         return makeJsonResponse({
-          items: [{ keyword: '控方证人', count: 18 }],
+          window: 'realtime',
+          items: [{ keyword: '悲惨世界', rating: 8.4, count: 12 }],
         });
       }
       if (url === '/api/v1/discovery/catalog') {
@@ -828,12 +837,22 @@ describe('影盘 ReelPan 双端前端红线与核心交互单元测试', () => {
       return makeJsonResponse({ items: [] });
     });
 
-    // 6A. 首页包含「冷门佳片」在内的 6 大豆瓣排行直达入口，点击直达发现页并支持真游标「加载更多」
+    // 6A. 首页全网热点电影双栏切换（实时热榜 / 近期热门）+ 包含「冷门佳片」在内的 6 大豆瓣排行直达入口
     const { unmount } = render(
       <MemoryRouter initialEntries={['/']}>
         <AppShell />
       </MemoryRouter>
     );
+
+    expect(await screen.findByText('全网热点电影')).toBeInTheDocument();
+    expect(await screen.findByText('悲惨世界')).toBeInTheDocument();
+    expect(screen.getByText('8.4')).toBeInTheDocument();
+    expect(hotUrls.some((u) => u.includes('window=realtime'))).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: '近期热门' }));
+    expect(await screen.findByText('可能的爱')).toBeInTheDocument();
+    expect(screen.getByText('8.6')).toBeInTheDocument();
+    expect(hotUrls.some((u) => u.includes('window=popular'))).toBe(true);
 
     const underratedLink = await screen.findByRole('link', {
       name: /冷门佳片/,

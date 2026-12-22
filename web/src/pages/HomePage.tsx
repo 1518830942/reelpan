@@ -33,7 +33,9 @@ const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
 
 export default function HomePage() {
   const navigate = useNavigate();
-  const [hotWindow, setHotWindow] = useState<'24h' | 'all'>('24h');
+  const [hotWindow, setHotWindow] = useState<'realtime' | 'popular'>(
+    'realtime'
+  );
   const [hotItems, setHotItems] = useState<HotKeywordItem[]>([]);
   const [hotLoading, setHotLoading] = useState(true);
 
@@ -126,7 +128,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 24h / 总榜热门搜索药丸 */}
+      {/* 全网实时热点电影药丸（纯网络热度，不混入个人本地搜索历史） */}
       <section
         aria-labelledby="home-hot-heading"
         className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm sm:p-5 dark:border-slate-800 dark:bg-[#141821]"
@@ -137,33 +139,33 @@ export default function HomePage() {
             className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-100"
           >
             <Flame className="h-4 w-4 text-amber-500" />
-            <span>热门找片风向</span>
+            <span>全网热点电影</span>
           </h2>
 
           <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-800 dark:bg-slate-900">
             <button
               type="button"
-              onClick={() => setHotWindow('24h')}
-              aria-pressed={hotWindow === '24h'}
+              onClick={() => setHotWindow('realtime')}
+              aria-pressed={hotWindow === 'realtime'}
               className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
-                hotWindow === '24h'
+                hotWindow === 'realtime'
                   ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-slate-100'
                   : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
               }`}
             >
-              24h 热搜
+              实时热榜
             </button>
             <button
               type="button"
-              onClick={() => setHotWindow('all')}
-              aria-pressed={hotWindow === 'all'}
+              onClick={() => setHotWindow('popular')}
+              aria-pressed={hotWindow === 'popular'}
               className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
-                hotWindow === 'all'
+                hotWindow === 'popular'
                   ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-slate-100'
                   : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
               }`}
             >
-              总榜热搜
+              近期热门
             </button>
           </div>
         </div>
@@ -193,11 +195,16 @@ export default function HomePage() {
                   {idx + 1}
                 </span>
                 <span className="truncate">{item.keyword}</span>
+                {item.rating && item.rating > 0 ? (
+                  <span className="shrink-0 font-mono text-[11px] font-semibold text-amber-600/90 dark:text-amber-400/90">
+                    {item.rating.toFixed(1)}
+                  </span>
+                ) : null}
               </Link>
             ))
           ) : (
             <span className="text-xs text-slate-500 dark:text-slate-400">
-              暂无热搜记录，可直接输入片名检索或前往「片库发现」挑片
+              暂未获取到网络热点电影，可直接输入片名检索或前往「片库发现」挑片
             </span>
           )}
         </div>
