@@ -9,7 +9,6 @@ import {
 import {
   Activity,
   AlertTriangle,
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
   HardDrive,
@@ -122,7 +121,7 @@ export default function SearchPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
   const { showToast } = useToast();
-  const { openWishModal, openLogWatchedModal } = useUI();
+  const { openWishModal } = useUI();
 
   const currentKeyword = normalizeKeyword(
     searchParams.get('q') || searchParams.get('keyword') || ''
@@ -706,23 +705,11 @@ export default function SearchPage() {
       {/* 顶部标题与唯一「搜索」按钮搜索栏 */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl dark:text-slate-100 break-words">
-              {currentKeyword
-                ? `「${currentKeyword}」网盘资源`
-                : '多网盘聚合搜索'}
-            </h1>
-            {currentKeyword ? (
-              <button
-                type="button"
-                onClick={() => openLogWatchedModal(currentKeyword)}
-                className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25"
-              >
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>标记看过</span>
-              </button>
-            ) : null}
-          </div>
+          <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl dark:text-slate-100 break-words">
+            {currentKeyword
+              ? `「${currentKeyword}」网盘资源`
+              : '多网盘聚合搜索'}
+          </h1>
           {currentKeyword ? (
             <span className="text-xs text-slate-500 dark:text-slate-400">
               {view.loading

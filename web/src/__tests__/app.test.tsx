@@ -931,7 +931,7 @@ describe('影盘 ReelPan 双端前端红线与核心交互单元测试', () => {
     expect(await screen.findByText('窃听风暴 (2006)')).toBeInTheDocument();
   });
 
-  it('7. 「我的」入口观影统计、快速记录看过日期与 MediaDrawer 已看日期持久化', async () => {
+  it('7. 榜单列表点进影片详情一键标「已看」并记录观影日期，「我的」入口自动汇总观影统计', async () => {
     const watchedRecords: Array<{
       media_id: string;
       source: string;
@@ -948,25 +948,7 @@ describe('影盘 ReelPan 双端前端红线与核心交互单元测试', () => {
       genres?: string[];
       regions?: string[];
       updated_at: number;
-    }> = [
-      {
-        media_id: '1292052',
-        source: 'douban',
-        media_type: 'movie',
-        title: '肖申克的救赎',
-        year: '1994',
-        rating: 9.7,
-        poster_url: '',
-        subtitle: '1994 / 美国 / 剧情 犯罪',
-        status: 'watched',
-        note: '百看不厌',
-        watched_at: '2026-12-10',
-        personal_rating: 5,
-        genres: ['剧情', '犯罪'],
-        regions: ['美国'],
-        updated_at: 1730000100,
-      },
-    ];
+    }> = [];
 
     const buildStats = (year: string) => {
       const filtered =
@@ -991,17 +973,18 @@ describe('影盘 ReelPan 双端前端红线与核心交互单元测试', () => {
         this_month_watched: watchedRecords.length,
         movie_watched: filtered.filter((w) => w.media_type !== 'tv').length,
         tv_watched: filtered.filter((w) => w.media_type === 'tv').length,
-        want_count: 1,
+        want_count: 0,
         watching_count: 0,
-        saved_count: 2,
+        saved_count: 0,
         wish_count: 0,
-        avg_douban_rating: 9.5,
+        avg_douban_rating: filtered.length > 0 ? 9.4 : 0,
         avg_personal_rating: 5,
         personal_rated_count: filtered.length,
         monthly_counts: months,
-        top_genres: [{ name: '剧情', count: filtered.length }],
-        top_regions: [{ name: '美国', count: filtered.length }],
-        release_decades: [{ name: '1990年代', count: 1 }],
+        top_genres: filtered.length > 0 ? [{ name: '科幻', count: 1 }] : [],
+        top_regions: filtered.length > 0 ? [{ name: '美国', count: 1 }] : [],
+        release_decades:
+          filtered.length > 0 ? [{ name: '2010年代', count: 1 }] : [],
         timeline: [...filtered].sort((a, b) =>
           (b.watched_at || '').localeCompare(a.watched_at || '')
         ),
@@ -1014,6 +997,47 @@ describe('影盘 ReelPan 双端前端红线与核心交互单元测试', () => {
       const url = resolveFetchUrl(input);
       const method = init?.method || 'GET';
 
+      if (url === '/api/v1/discovery/catalog') {
+        return makeJsonResponse({
+          categories: [
+            {
+              id: 'movie_period_rank',
+              name: '电影周期榜',
+              group: 'movie',
+              source: 'douban',
+              tags: ['周榜', '月榜'],
+              default_tag: '周榜',
+              supports_filters: false,
+            },
+          ],
+          default_hide_unrated: false,
+        });
+      }
+      if (url.startsWith('/api/v1/discovery/items')) {
+        return makeJsonResponse({
+          main: 'movie_period_rank',
+          tag: '周榜',
+          items: [
+            {
+              id: '1889243',
+              source: 'douban',
+              media_type: 'movie',
+              title: '星际穿越',
+              year: '2014',
+              rating: 9.4,
+              badge: 'TOP 1',
+              poster_url: '',
+              subtitle: '2014 / 美国 / 剧情 科幻',
+            },
+          ],
+          start: 0,
+          next_start: 24,
+          has_more: false,
+        });
+      }
+      if (url.startsWith('/api/v1/library/watchlist') && method === 'GET') {
+        return makeJsonResponse({ items: watchedRecords });
+      }
       if (url.startsWith('/api/v1/library/stats')) {
         const parsed = new URL(url, 'http://localhost');
         return makeJsonResponse(buildStats(parsed.searchParams.get('year') || 'all'));
@@ -1022,8 +1046,8 @@ describe('影盘 ReelPan 双端前端红线与核心交互单元测试', () => {
         const body = JSON.parse(String(init?.body || '{}'));
         upsertPayloads.push(body);
         const saved = {
-          media_id: body.media_id || 'manual_1',
-          source: body.source || 'manual',
+          media_id: body.media_id || '1889243',
+          source: body.source || 'douban',
           media_type: body.media_type || 'movie',
           title: body.title,
           year: body.year || '',
@@ -1048,9 +1072,6 @@ describe('影盘 ReelPan 双端前端红线与核心交互单元测试', () => {
         }
         return makeJsonResponse({ item: saved });
       }
-      if (url.startsWith('/api/v1/search/suggest')) {
-        return makeJsonResponse({ items: [] });
-      }
       if (url.startsWith('/api/v1/media/')) {
         return makeJsonResponse({
           id: '1889243',
@@ -1068,86 +1089,52 @@ describe('影盘 ReelPan 双端前端红线与核心交互单元测试', () => {
       return makeJsonResponse({ items: [] });
     });
 
-    const { unmount } = render(
-      <MemoryRouter initialEntries={['/me']}>
+    // 7A. 在榜单列表点开影片详情，一键点「已看」并改选观影日期
+    render(
+      <MemoryRouter initialEntries={['/discovery?main=movie_period_rank']}>
         <AppShell />
       </MemoryRouter>
     );
 
-    // 「我的」导航入口与统计面板首屏展示
-    expect(
-      await screen.findByRole('heading', { level: 1, name: '我的' })
-    ).toBeInTheDocument();
-    expect(
-      (await screen.findAllByText('肖申克的救赎')).length
-    ).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('近 12 个月观影频率')).toBeInTheDocument();
+    const cardTitle = await screen.findByRole('heading', { name: '星际穿越' });
+    fireEvent.click(cardTitle);
 
-    // 点击「记录看过」打开快速登记弹窗并提交自定义影片+日期+评分
-    const logBtns = screen.getAllByRole('button', { name: /记录看过/ });
-    fireEvent.click(logBtns[0]);
-    const dialog = await screen.findByRole('dialog', { name: '记录看过的电影' });
-    fireEvent.change(
-      within(dialog).getByLabelText(/搜索影片/),
-      {
-        target: { value: '奥本海默' },
-      }
-    );
-    fireEvent.change(within(dialog).getByLabelText('什么时候看过'), {
-      target: { value: '2026-12-18' },
-    });
-    fireEvent.click(within(dialog).getByRole('button', { name: '记录打分 5 星' }));
-    fireEvent.change(within(dialog).getByLabelText(/一句话观影感受/), {
-      target: { value: '诺兰声音设计绝了' },
-    });
-    fireEvent.click(within(dialog).getByRole('button', { name: /保存观影记录/ }));
-
-    await waitFor(() => {
-      expect(upsertPayloads.length).toBeGreaterThanOrEqual(1);
-    });
-    expect(upsertPayloads[0]).toMatchObject({
-      title: '奥本海默',
-      status: 'watched',
-      watched_at: '2026-12-18',
-      personal_rating: 5,
-      note: '诺兰声音设计绝了',
-    });
-    expect(
-      (await screen.findAllByText('奥本海默')).length
-    ).toBeGreaterThanOrEqual(1);
-    unmount();
-
-    // 验证 MediaDrawer 点「已看」后出现观影日期选择器并提交 watched_at
-    const movieTarget: DiscoverItem = {
-      id: '1889243',
-      source: 'douban',
-      media_type: 'movie',
-      title: '星际穿越',
-      year: '2014',
-      rating: 9.4,
-      poster_url: '',
-    };
-    render(
-      <MemoryRouter>
-        <ToastProvider>
-          <UIProvider>
-            <MediaDrawer target={movieTarget} onClose={vi.fn()} />
-          </UIProvider>
-        </ToastProvider>
-      </MemoryRouter>
-    );
-
-    const watchedBtn = await screen.findByRole('button', { name: '已看' });
-    fireEvent.click(watchedBtn);
-    const dateInput = await screen.findByLabelText('观影日期');
+    const drawerDialog = await screen.findByRole('dialog');
+    fireEvent.click(within(drawerDialog).getByRole('button', { name: '已看' }));
+    const dateInput = await within(drawerDialog).findByLabelText('观影日期');
     fireEvent.change(dateInput, { target: { value: '2026-12-12' } });
+    fireEvent.click(
+      within(drawerDialog).getByRole('button', { name: '给这部影片打 5 星' })
+    );
 
     await waitFor(() => {
       expect(
         upsertPayloads.some(
-          (p) => p.media_id === '1889243' && p.watched_at === '2026-12-12'
+          (p) =>
+            p.media_id === '1889243' &&
+            p.status === 'watched' &&
+            p.watched_at === '2026-12-12' &&
+            p.personal_rating === 5
         )
       ).toBe(true);
     });
+
+    // 关闭详情抽屉后，排行榜卡片同时保留「TOP 1」与左下角「已看」徽标
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByText('TOP 1')).toBeInTheDocument();
+    expect(screen.getByText('已看')).toBeInTheDocument();
+
+    // 7B. 点击导航「我的」进入个人观影统计中心（无手动输入弹窗按钮），自动呈现刚刚标记的观影记录
+    const meLinks = screen.getAllByRole('link', { name: '我的' });
+    fireEvent.click(meLinks[0]);
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: '我的' })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /记录看过/ })).not.toBeInTheDocument();
+    expect(
+      (await screen.findAllByText('星际穿越')).length
+    ).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('近 12 个月观影频率')).toBeInTheDocument();
   });
 });

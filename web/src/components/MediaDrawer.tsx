@@ -81,8 +81,14 @@ export function MediaDrawer({
   const [saveHint, setSaveHint] = useState<'idle' | 'saving' | 'saved'>('idle');
 
   const dirtyRef = useRef(false);
+  const userEditedRef = useRef(false);
   const debounceTimerRef = useRef<number | null>(null);
   const saveSeqRef = useRef(0);
+  const initialWatchItemRef = useRef(initialWatchItem);
+  initialWatchItemRef.current = initialWatchItem;
+  const watchedAtRef = useRef('');
+  const personalRatingRef = useRef(0);
+  const noteRef = useRef('');
 
   // 用 ref 始终持有最新草稿快照，供关闭抽屉或卸载时同步落盘
   const latestPayloadRef = useRef<WatchlistItem | null>(null);
@@ -153,7 +159,7 @@ export function MediaDrawer({
     }
   }, [watchStatus, note, watchedAt, personalRating, buildPayload]);
 
-  // 初始化抽屉目标与片单状态
+  // 初始化抽屉目标与片单状态（仅在切换打开的影片 target 时运行，避免自身保存回写 initialWatchItem 触发重置与重复请求）
   useEffect(() => {
     if (!target) {
       setDetail(null);
@@ -161,34 +167,49 @@ export function MediaDrawer({
       setWatchedAt('');
       setPersonalRating(0);
       setNote('');
+      watchedAtRef.current = '';
+      personalRatingRef.current = 0;
+      noteRef.current = '';
       setSaveHint('idle');
       dirtyRef.current = false;
+      userEditedRef.current = false;
       return;
     }
 
-    if (initialWatchItem) {
-      setWatchStatus(initialWatchItem.status);
-      setWatchedAt(initialWatchItem.watched_at || '');
-      setPersonalRating(initialWatchItem.personal_rating || 0);
-      setNote(initialWatchItem.note || '');
+    const initItem = initialWatchItemRef.current;
+    if (initItem) {
+      setWatchStatus(initItem.status);
+      setWatchedAt(initItem.watched_at || '');
+      setPersonalRating(initItem.personal_rating || 0);
+      setNote(initItem.note || '');
+      watchedAtRef.current = initItem.watched_at || '';
+      personalRatingRef.current = initItem.personal_rating || 0;
+      noteRef.current = initItem.note || '';
     } else if ('status' in target && target.status) {
       setWatchStatus(target.status);
       setWatchedAt(target.watched_at || '');
       setPersonalRating(target.personal_rating || 0);
       setNote(target.note || '');
+      watchedAtRef.current = target.watched_at || '';
+      personalRatingRef.current = target.personal_rating || 0;
+      noteRef.current = target.note || '';
     } else {
       setWatchStatus(null);
       setWatchedAt('');
       setPersonalRating(0);
       setNote('');
+      watchedAtRef.current = '';
+      personalRatingRef.current = 0;
+      noteRef.current = '';
     }
     setSaveHint('idle');
     dirtyRef.current = false;
+    userEditedRef.current = false;
 
     const id = extractMediaId(target);
     if (!id) return;
 
-    // 手动自定义录入的条目不请求上游豆瓣详情
+    // 兼容历史手动录入的条目：不请求上游豆瓣详情
     if (target.source === 'manual') {
       setDetail(null);
       setLoadingDetail(false);
@@ -205,12 +226,27 @@ export function MediaDrawer({
     )
       .then((res) => {
         setDetail(res);
-        // 若打开时未传 initialWatchItem，用服务端实时回填的片单状态同步抽屉
-        if (!initialWatchItem && !('status' in target) && res.watch_status && !dirtyRef.current) {
+        // 若打开时未传 initialWatchItem 且用户尚未操作，用服务端实时回填的片单状态同步抽屉
+        if (
+          !initItem &&
+          !('status' in target) &&
+          res.watch_status &&
+          !dirtyRef.current &&
+          !userEditedRef.current
+        ) {
           setWatchStatus(res.watch_status);
-          if (res.watched_at) setWatchedAt(res.watched_at);
-          if (res.personal_rating) setPersonalRating(res.personal_rating);
-          if (res.watch_note) setNote(res.watch_note);
+          if (res.watched_at) {
+            setWatchedAt(res.watched_at);
+            watchedAtRef.current = res.watched_at;
+          }
+          if (res.personal_rating) {
+            setPersonalRating(res.personal_rating);
+            personalRatingRef.current = res.personal_rating;
+          }
+          if (res.watch_note) {
+            setNote(res.watch_note);
+            noteRef.current = res.watch_note;
+          }
         }
       })
       .catch(() => {
@@ -225,7 +261,7 @@ export function MediaDrawer({
     return () => {
       controller.abort();
     };
-  }, [target, initialWatchItem]);
+  }, [target]);
 
   const persistWatchlist = useCallback(
     async (payload: WatchlistItem, silent = false) => {
@@ -309,17 +345,26 @@ export function MediaDrawer({
     : target.aliases || [];
 
   const handleSelectStatus = (nextStatus: WatchStatus) => {
+    userEditedRef.current = true;
     if (debounceTimerRef.current) {
       window.clearTimeout(debounceTimerRef.current);
       debounceTimerRef.current = null;
     }
     const nextDate =
-      nextStatus === 'watched' ? watchedAt || todayDateString() : watchedAt;
+      nextStatus === 'watched'
+        ? watchedAtRef.current || todayDateString()
+        : watchedAtRef.current;
     setWatchStatus(nextStatus);
-    if (nextStatus === 'watched' && !watchedAt) {
+    if (nextStatus === 'watched' && !watchedAtRef.current) {
       setWatchedAt(nextDate);
+      watchedAtRef.current = nextDate;
     }
-    const payload = buildPayload(nextStatus, note, nextDate, personalRating);
+    const payload = buildPayload(
+      nextStatus,
+      noteRef.current,
+      nextDate,
+      personalRatingRef.current
+    );
     if (payload) {
       latestPayloadRef.current = payload;
       void persistWatchlist(payload);
@@ -327,17 +372,24 @@ export function MediaDrawer({
   };
 
   const handleWatchedDateChange = (nextDate: string) => {
+    userEditedRef.current = true;
     if (debounceTimerRef.current) {
       window.clearTimeout(debounceTimerRef.current);
       debounceTimerRef.current = null;
     }
     const clean = nextDate.trim();
     setWatchedAt(clean);
+    watchedAtRef.current = clean;
     const activeStatus: WatchStatus = 'watched';
     if (watchStatus !== 'watched') {
       setWatchStatus('watched');
     }
-    const payload = buildPayload(activeStatus, note, clean, personalRating);
+    const payload = buildPayload(
+      activeStatus,
+      noteRef.current,
+      clean,
+      personalRatingRef.current
+    );
     if (payload) {
       latestPayloadRef.current = payload;
       void persistWatchlist(payload);
@@ -345,18 +397,26 @@ export function MediaDrawer({
   };
 
   const handlePersonalRatingChange = (starValue: number) => {
+    userEditedRef.current = true;
     if (debounceTimerRef.current) {
       window.clearTimeout(debounceTimerRef.current);
       debounceTimerRef.current = null;
     }
-    const nextRating = personalRating === starValue ? 0 : starValue;
-    const nextDate = watchedAt || todayDateString();
+    const nextRating = personalRatingRef.current === starValue ? 0 : starValue;
+    const nextDate = watchedAtRef.current || todayDateString();
     setPersonalRating(nextRating);
+    personalRatingRef.current = nextRating;
     setWatchStatus('watched');
-    if (!watchedAt) {
+    if (!watchedAtRef.current) {
       setWatchedAt(nextDate);
+      watchedAtRef.current = nextDate;
     }
-    const payload = buildPayload('watched', note, nextDate, nextRating);
+    const payload = buildPayload(
+      'watched',
+      noteRef.current,
+      nextDate,
+      nextRating
+    );
     if (payload) {
       latestPayloadRef.current = payload;
       void persistWatchlist(payload);
@@ -365,6 +425,7 @@ export function MediaDrawer({
 
   const handleRemoveFromWatchlist = async () => {
     if (!mediaId) return;
+    userEditedRef.current = true;
     if (debounceTimerRef.current) {
       window.clearTimeout(debounceTimerRef.current);
       debounceTimerRef.current = null;
@@ -378,6 +439,9 @@ export function MediaDrawer({
         setWatchedAt('');
         setPersonalRating(0);
         setNote('');
+        watchedAtRef.current = '';
+        personalRatingRef.current = 0;
+        noteRef.current = '';
         setSaveHint('idle');
         latestPayloadRef.current = null;
         onWatchlistUpdated?.(null, mediaId, source);
@@ -390,12 +454,19 @@ export function MediaDrawer({
   };
 
   const handleNoteChange = (nextNote: string) => {
+    userEditedRef.current = true;
     setNote(nextNote);
+    noteRef.current = nextNote;
     const activeStatus: WatchStatus = watchStatus || 'want';
     if (!watchStatus) {
       setWatchStatus('want');
     }
-    const payload = buildPayload(activeStatus, nextNote, watchedAt, personalRating);
+    const payload = buildPayload(
+      activeStatus,
+      nextNote,
+      watchedAtRef.current,
+      personalRatingRef.current
+    );
     latestPayloadRef.current = payload;
     dirtyRef.current = true;
     setSaveHint('saving');

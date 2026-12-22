@@ -4,7 +4,6 @@ import {
   BookmarkCheck,
   Compass,
   Flame,
-  Plus,
   Search,
   Sparkles,
   Star,
@@ -19,7 +18,6 @@ import {
 } from '../components/MediaDrawer';
 import { PosterImage } from '../components/PosterImage';
 import { SearchBox } from '../components/SearchBox';
-import { useUI } from '../context/UIContext';
 import type { HotKeywordItem, WatchlistItem } from '../types';
 import {
   CLASSIC_DOUBAN_SHORTCUTS,
@@ -45,7 +43,6 @@ const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
 
 export default function HomePage() {
   const navigate = useNavigate();
-  const { openLogWatchedModal } = useUI();
   const [hotWindow, setHotWindow] = useState<'realtime' | 'popular'>(
     'realtime'
   );
@@ -331,23 +328,13 @@ export default function HomePage() {
             <BookmarkCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
             <span>我的观影与片单速览</span>
           </h2>
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => openLogWatchedModal()}
-              className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>记录看过</span>
-            </button>
-            <Link
-              to="/me"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300"
-            >
-              <span>观影统计与我的</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
+          <Link
+            to="/me"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300"
+          >
+            <span>观影统计与我的</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
         </div>
 
         {watchlist.length > 0 ? (
@@ -420,23 +407,14 @@ export default function HomePage() {
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-slate-200 bg-white/60 px-4 py-4 dark:border-slate-800 dark:bg-[#141821]/60">
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              还没有观影记录。可以点「记录看过」快速记下最近看过的电影与日期，或去「片库发现」点开影片卡片标记想看/已看。
+              还没有观影记录。在「片库发现」或任意榜单点开影片详情，点一下「已看」即可自动记下观影日期与统计。
             </p>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => openLogWatchedModal()}
-                className="rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
-              >
-                + 记录看过
-              </button>
-              <Link
-                to="/discovery"
-                className="rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
-              >
-                去逛逛片库
-              </Link>
-            </div>
+            <Link
+              to="/discovery"
+              className="rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
+            >
+              去逛逛榜单
+            </Link>
           </div>
         )}
       </section>

@@ -16,10 +16,6 @@ interface UIContextValue {
   initialWishTitle: string;
   openWishModal: (prefillTitle?: string) => void;
   closeWishModal: () => void;
-  logWatchedModalOpen: boolean;
-  initialLogWatchedTitle: string;
-  openLogWatchedModal: (prefillTitle?: string) => void;
-  closeLogWatchedModal: () => void;
 }
 
 const UIContext = createContext<UIContextValue>({
@@ -31,18 +27,12 @@ const UIContext = createContext<UIContextValue>({
   initialWishTitle: '',
   openWishModal: () => {},
   closeWishModal: () => {},
-  logWatchedModalOpen: false,
-  initialLogWatchedTitle: '',
-  openLogWatchedModal: () => {},
-  closeLogWatchedModal: () => {},
 });
 
 export function UIProvider({ children }: { children: React.ReactNode }) {
   const [modalCount, setModalCount] = useState(0);
   const [wishModalOpen, setWishModalOpen] = useState(false);
   const [initialWishTitle, setInitialWishTitle] = useState('');
-  const [logWatchedModalOpen, setLogWatchedModalOpen] = useState(false);
-  const [initialLogWatchedTitle, setInitialLogWatchedTitle] = useState('');
   const searchEntriesRef = useRef<
     Array<{ id: number; el: HTMLInputElement; priority: number }>
   >([]);
@@ -90,17 +80,7 @@ export function UIProvider({ children }: { children: React.ReactNode }) {
     setInitialWishTitle('');
   }, []);
 
-  const openLogWatchedModal = useCallback((prefillTitle = '') => {
-    setInitialLogWatchedTitle(prefillTitle);
-    setLogWatchedModalOpen(true);
-  }, []);
-
-  const closeLogWatchedModal = useCallback(() => {
-    setLogWatchedModalOpen(false);
-    setInitialLogWatchedTitle('');
-  }, []);
-
-  const isModalOpen = modalCount > 0 || wishModalOpen || logWatchedModalOpen;
+  const isModalOpen = modalCount > 0 || wishModalOpen;
 
   // 全局 / 或 ⌘K / Ctrl+K 聚焦搜索框（弹窗或抽屉打开时自动暂停）
   useEffect(() => {
@@ -147,10 +127,6 @@ export function UIProvider({ children }: { children: React.ReactNode }) {
         initialWishTitle,
         openWishModal,
         closeWishModal,
-        logWatchedModalOpen,
-        initialLogWatchedTitle,
-        openLogWatchedModal,
-        closeLogWatchedModal,
       }}
     >
       {children}

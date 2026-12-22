@@ -7,7 +7,6 @@ import {
   Film,
   Globe2,
   History,
-  Plus,
   Search,
   Sparkles,
   Star,
@@ -27,7 +26,6 @@ interface WatchStatsPanelProps {
   loading: boolean;
   selectedYear: string;
   onSelectYear: (year: string) => void;
-  onOpenLogWatched: () => void;
   onOpenDetail: (item: WatchlistItem) => void;
   onUpdateWatchedDate: (item: WatchlistItem, nextDate: string) => void;
   onSearchItem: (item: WatchlistItem) => void;
@@ -91,7 +89,6 @@ export function WatchStatsPanel({
   loading,
   selectedYear,
   onSelectYear,
-  onOpenLogWatched,
   onOpenDetail,
   onUpdateWatchedDate,
   onSearchItem,
@@ -273,26 +270,18 @@ export function WatchStatsPanel({
         <div className="rounded-2xl border border-dashed border-slate-200 bg-white px-6 py-12 text-center dark:border-slate-800 dark:bg-[#141821]">
           <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-500/80" />
           <h3 className="mt-3 text-base font-bold text-slate-900 dark:text-slate-100">
-            还没有观影记录，记下你的第一部电影吧
+            还没有观影记录
           </h3>
           <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-            标记看过的电影并记录观影日期后，这里会自动统计你的月度观影曲线、最爱类型、常看地区与完整观影时间轴。
+            在「片库发现」的推荐列表或各大榜单里点开任意电影详情，点一下「已看」即可自动记下观影日期，这里会自动统计月度观影曲线、常看类型/地区与观影时间轴。
           </p>
-          <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-            <button
-              type="button"
-              onClick={onOpenLogWatched}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700"
-            >
-              <Plus className="h-4 w-4" />
-              <span>记录第一部看过的电影</span>
-            </button>
+          <div className="mt-5 flex items-center justify-center">
             <Link
               to="/discovery"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-brand-700"
             >
               <Compass className="h-4 w-4" />
-              <span>去片库发现挑片</span>
+              <span>去发现页逛榜单</span>
             </Link>
           </div>
         </div>

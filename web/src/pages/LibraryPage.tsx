@@ -46,7 +46,6 @@ import { CheckStatusBadge } from '../components/ResourceCard';
 import { WatchStatsPanel } from '../components/WatchStatsPanel';
 import { WISH_CREATED_EVENT } from '../components/WishModal';
 import { useToast } from '../context/ToastContext';
-import { useUI } from '../context/UIContext';
 import type {
   SavedResource,
   SearchHistoryItem,
@@ -78,7 +77,6 @@ export default function LibraryPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { showToast } = useToast();
-  const { openLogWatchedModal } = useUI();
 
   const rawTab = searchParams.get('tab') as LibraryTab | null;
   const activeTab: LibraryTab =
@@ -479,25 +477,14 @@ export default function LibraryPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-5 px-3.5 py-6 sm:px-6">
       <div className="space-y-1">
-        <div className="flex items-center justify-between gap-3">
-          <h1 className="flex items-center gap-2 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl dark:text-slate-100">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-brand-600 text-white shadow-sm">
-              <User className="h-4 w-4" />
-            </span>
-            <span>我的</span>
-          </h1>
-
-          <button
-            type="button"
-            onClick={() => openLogWatchedModal()}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700 sm:text-sm"
-          >
-            <Plus className="h-4 w-4" />
-            <span>记录看过</span>
-          </button>
-        </div>
+        <h1 className="flex items-center gap-2 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl dark:text-slate-100">
+          <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-brand-600 text-white shadow-sm">
+            <User className="h-4 w-4" />
+          </span>
+          <span>我的</span>
+        </h1>
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          个人观影统计与记录时间线 · 片单、收藏、足迹与求片均持久化保存在本地
+          个人观影统计与记录时间线 · 在片库推荐或榜单详情中点「已看」即可自动记录并汇总在这里
         </p>
       </div>
 
@@ -537,7 +524,6 @@ export default function LibraryPage() {
           loading={statsLoading}
           selectedYear={statsYear}
           onSelectYear={(nextYear) => setStatsYear(nextYear)}
-          onOpenLogWatched={() => openLogWatchedModal()}
           onOpenDetail={(item) => setDrawerTarget(item)}
           onUpdateWatchedDate={(item, nextDate) => {
             void handleInlineWatchedDateChange(item, nextDate);

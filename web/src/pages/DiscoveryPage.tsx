@@ -350,7 +350,7 @@ export default function DiscoveryPage() {
             片库发现
           </h1>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            周期榜（周/月/半年/年）、豆瓣分类 Top 排行与新番日历 · 点卡片看详情，点左上角放大镜一键搜盘
+            周期榜（周/月/半年/年）、豆瓣分类 Top 排行与新番日历 · 点卡片看详情一键标「已看」，点左上角放大镜直接搜盘
           </p>
         </div>
 
@@ -645,8 +645,18 @@ export default function DiscoveryPage() {
                         >
                           {item.badge}
                         </span>
-                      ) : watchedInfo ? (
-                        <span className="absolute right-1.5 top-1.5 inline-flex items-center gap-0.5 rounded-md bg-emerald-600/90 px-1.5 py-0.5 text-[11px] font-semibold text-white">
+                      ) : null}
+
+                      {watchedInfo ? (
+                        <span
+                          className={`absolute bottom-1.5 left-1.5 inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] font-semibold shadow-sm backdrop-blur-sm ${
+                            watchedInfo.status === 'watched'
+                              ? 'bg-emerald-600/95 text-white'
+                              : watchedInfo.status === 'watching'
+                                ? 'bg-amber-500/95 text-slate-950'
+                                : 'bg-brand-600/95 text-white'
+                          }`}
+                        >
                           <BookmarkCheck className="h-3 w-3" />
                           {watchedInfo.status === 'watching'
                             ? '在看'
