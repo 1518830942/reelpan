@@ -930,4 +930,224 @@ describe('影盘 ReelPan 双端前端红线与核心交互单元测试', () => {
 
     expect(await screen.findByText('窃听风暴 (2006)')).toBeInTheDocument();
   });
+
+  it('7. 「我的」入口观影统计、快速记录看过日期与 MediaDrawer 已看日期持久化', async () => {
+    const watchedRecords: Array<{
+      media_id: string;
+      source: string;
+      media_type: 'movie' | 'tv';
+      title: string;
+      year: string;
+      rating: number;
+      poster_url: string;
+      subtitle: string;
+      status: 'want' | 'watching' | 'watched';
+      note: string;
+      watched_at?: string;
+      personal_rating?: number;
+      genres?: string[];
+      regions?: string[];
+      updated_at: number;
+    }> = [
+      {
+        media_id: '1292052',
+        source: 'douban',
+        media_type: 'movie',
+        title: '肖申克的救赎',
+        year: '1994',
+        rating: 9.7,
+        poster_url: '',
+        subtitle: '1994 / 美国 / 剧情 犯罪',
+        status: 'watched',
+        note: '百看不厌',
+        watched_at: '2026-12-10',
+        personal_rating: 5,
+        genres: ['剧情', '犯罪'],
+        regions: ['美国'],
+        updated_at: 1730000100,
+      },
+    ];
+
+    const buildStats = (year: string) => {
+      const filtered =
+        year === 'all'
+          ? watchedRecords
+          : watchedRecords.filter((w) => (w.watched_at || '').startsWith(year));
+      const months = Array.from({ length: 12 }, (_, idx) => {
+        const m = `2026-${String(idx + 1).padStart(2, '0')}`;
+        return {
+          month: m,
+          label: `${idx + 1}月`,
+          count: filtered.filter((w) => (w.watched_at || '').startsWith(m))
+            .length,
+        };
+      });
+      return {
+        selected_year: year,
+        available_years: ['2026'],
+        total_watched: watchedRecords.length,
+        period_watched: filtered.length,
+        this_year_watched: watchedRecords.length,
+        this_month_watched: watchedRecords.length,
+        movie_watched: filtered.filter((w) => w.media_type !== 'tv').length,
+        tv_watched: filtered.filter((w) => w.media_type === 'tv').length,
+        want_count: 1,
+        watching_count: 0,
+        saved_count: 2,
+        wish_count: 0,
+        avg_douban_rating: 9.5,
+        avg_personal_rating: 5,
+        personal_rated_count: filtered.length,
+        monthly_counts: months,
+        top_genres: [{ name: '剧情', count: filtered.length }],
+        top_regions: [{ name: '美国', count: filtered.length }],
+        release_decades: [{ name: '1990年代', count: 1 }],
+        timeline: [...filtered].sort((a, b) =>
+          (b.watched_at || '').localeCompare(a.watched_at || '')
+        ),
+      };
+    };
+
+    const upsertPayloads: Array<Record<string, unknown>> = [];
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = resolveFetchUrl(input);
+      const method = init?.method || 'GET';
+
+      if (url.startsWith('/api/v1/library/stats')) {
+        const parsed = new URL(url, 'http://localhost');
+        return makeJsonResponse(buildStats(parsed.searchParams.get('year') || 'all'));
+      }
+      if (url.startsWith('/api/v1/library/watchlist') && method === 'POST') {
+        const body = JSON.parse(String(init?.body || '{}'));
+        upsertPayloads.push(body);
+        const saved = {
+          media_id: body.media_id || 'manual_1',
+          source: body.source || 'manual',
+          media_type: body.media_type || 'movie',
+          title: body.title,
+          year: body.year || '',
+          rating: body.rating || 0,
+          poster_url: body.poster_url || '',
+          subtitle: body.subtitle || '',
+          status: body.status || 'watched',
+          note: body.note || '',
+          watched_at: body.watched_at || '2026-12-22',
+          personal_rating: body.personal_rating || 0,
+          genres: body.genres || [],
+          regions: body.regions || [],
+          updated_at: 1730000900,
+        };
+        const idx = watchedRecords.findIndex(
+          (w) => w.source === saved.source && w.media_id === saved.media_id
+        );
+        if (idx >= 0) {
+          watchedRecords[idx] = saved;
+        } else {
+          watchedRecords.unshift(saved);
+        }
+        return makeJsonResponse({ item: saved });
+      }
+      if (url.startsWith('/api/v1/search/suggest')) {
+        return makeJsonResponse({ items: [] });
+      }
+      if (url.startsWith('/api/v1/media/')) {
+        return makeJsonResponse({
+          id: '1889243',
+          source: 'douban',
+          media_type: 'movie',
+          title: '星际穿越',
+          year: '2014',
+          rating: 9.4,
+          genres: ['科幻', '剧情'],
+          regions: ['美国'],
+          poster_url: '',
+          summary: '虫洞穿越',
+        });
+      }
+      return makeJsonResponse({ items: [] });
+    });
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/me']}>
+        <AppShell />
+      </MemoryRouter>
+    );
+
+    // 「我的」导航入口与统计面板首屏展示
+    expect(
+      await screen.findByRole('heading', { level: 1, name: '我的' })
+    ).toBeInTheDocument();
+    expect(
+      (await screen.findAllByText('肖申克的救赎')).length
+    ).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('近 12 个月观影频率')).toBeInTheDocument();
+
+    // 点击「记录看过」打开快速登记弹窗并提交自定义影片+日期+评分
+    const logBtns = screen.getAllByRole('button', { name: /记录看过/ });
+    fireEvent.click(logBtns[0]);
+    const dialog = await screen.findByRole('dialog', { name: '记录看过的电影' });
+    fireEvent.change(
+      within(dialog).getByLabelText(/搜索影片/),
+      {
+        target: { value: '奥本海默' },
+      }
+    );
+    fireEvent.change(within(dialog).getByLabelText('什么时候看过'), {
+      target: { value: '2026-12-18' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: '记录打分 5 星' }));
+    fireEvent.change(within(dialog).getByLabelText(/一句话观影感受/), {
+      target: { value: '诺兰声音设计绝了' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: /保存观影记录/ }));
+
+    await waitFor(() => {
+      expect(upsertPayloads.length).toBeGreaterThanOrEqual(1);
+    });
+    expect(upsertPayloads[0]).toMatchObject({
+      title: '奥本海默',
+      status: 'watched',
+      watched_at: '2026-12-18',
+      personal_rating: 5,
+      note: '诺兰声音设计绝了',
+    });
+    expect(
+      (await screen.findAllByText('奥本海默')).length
+    ).toBeGreaterThanOrEqual(1);
+    unmount();
+
+    // 验证 MediaDrawer 点「已看」后出现观影日期选择器并提交 watched_at
+    const movieTarget: DiscoverItem = {
+      id: '1889243',
+      source: 'douban',
+      media_type: 'movie',
+      title: '星际穿越',
+      year: '2014',
+      rating: 9.4,
+      poster_url: '',
+    };
+    render(
+      <MemoryRouter>
+        <ToastProvider>
+          <UIProvider>
+            <MediaDrawer target={movieTarget} onClose={vi.fn()} />
+          </UIProvider>
+        </ToastProvider>
+      </MemoryRouter>
+    );
+
+    const watchedBtn = await screen.findByRole('button', { name: '已看' });
+    fireEvent.click(watchedBtn);
+    const dateInput = await screen.findByLabelText('观影日期');
+    fireEvent.change(dateInput, { target: { value: '2026-12-12' } });
+
+    await waitFor(() => {
+      expect(
+        upsertPayloads.some(
+          (p) => p.media_id === '1889243' && p.watched_at === '2026-12-12'
+        )
+      ).toBe(true);
+    });
+  });
 });

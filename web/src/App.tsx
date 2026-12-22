@@ -8,6 +8,7 @@ import {
   useParams,
 } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
+import { LogWatchedModal } from './components/LogWatchedModal';
 import { Navbar } from './components/Navbar';
 import { WishModal } from './components/WishModal';
 import { ThemeProvider } from './context/ThemeContext';
@@ -62,6 +63,7 @@ export function AppShell() {
                     path="/resource/:id"
                     element={<ResourceLegacyRedirect />}
                   />
+                  <Route path="/me" element={<LibraryPage />} />
                   <Route path="/library" element={<LibraryPage />} />
                   <Route path="/settings" element={<SettingsPage />} />
                   <Route path="*" element={<Navigate to="/" replace />} />
@@ -69,6 +71,7 @@ export function AppShell() {
               </Suspense>
             </main>
             <WishModal />
+            <LogWatchedModal />
           </div>
         </UIProvider>
       </ToastProvider>

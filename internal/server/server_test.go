@@ -159,4 +159,51 @@ func TestServerSecurityLANAndCRUD(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `lang="zh-CN"`) {
 		t.Fatalf("expected zh-CN SPA HTML, got %d: %s", rec.Code, rec.Body.String())
 	}
+
+	// 9. 记录看过 + 观影日期持久化 + /api/v1/library/stats 统计接口 + /me SPA 入口
+	watchPayload := `{
+		"media_id": "1889243",
+		"source": "douban",
+		"media_type": "movie",
+		"title": "星际穿越",
+		"year": "2014",
+		"rating": 9.4,
+		"status": "watched",
+		"watched_at": "2026-12-15",
+		"personal_rating": 5,
+		"genres": ["科幻", "剧情"],
+		"regions": ["美国"],
+		"note": "非常经典"
+	}`
+	req = httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8787/api/v1/library/watchlist", strings.NewReader(watchPayload))
+	req.Header.Set("Content-Type", "application/json")
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for watchlist upsert, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8787/api/v1/library/stats?year=2026", nil)
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for /api/v1/library/stats, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var stats store.WatchStats
+	if err := json.Unmarshal(rec.Body.Bytes(), &stats); err != nil {
+		t.Fatalf("unmarshal stats: %v", err)
+	}
+	if stats.TotalWatched != 1 || stats.PeriodWatched != 1 || stats.MovieWatched != 1 || stats.AvgPersonalRating != 5 {
+		t.Fatalf("unexpected stats response: %+v", stats)
+	}
+	if len(stats.Timeline) != 1 || stats.Timeline[0].WatchedAt != "2026-12-15" || stats.Timeline[0].Title != "星际穿越" {
+		t.Fatalf("unexpected stats timeline: %+v", stats.Timeline)
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8787/me", nil)
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `lang="zh-CN"`) {
+		t.Fatalf("expected zh-CN SPA HTML for /me, got %d", rec.Code)
+	}
 }

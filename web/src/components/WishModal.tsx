@@ -104,7 +104,7 @@ export function WishModal() {
           </button>
         </div>
         <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
-          记录暂时没找到理想画质或网盘的影片，随时可在「片单 · 求片清单」一键重搜。
+          记录暂时没找到理想画质或网盘的影片，随时可在「我的 · 求片清单」一键重搜。
         </p>
 
         <form

@@ -22,6 +22,7 @@ import type {
   StreamEvent,
   SuggestItem,
   WatchlistItem,
+  WatchStats,
   WishItem,
 } from './types';
 import { normalizeCatalogCategories } from './utils/catalogFallback';
@@ -392,6 +393,16 @@ export async function getMediaDetail(
     pubdate: typeof raw.pubdate === 'string' ? raw.pubdate : undefined,
     external_url:
       typeof raw.external_url === 'string' ? raw.external_url : undefined,
+    watch_status:
+      raw.watch_status === 'want' ||
+      raw.watch_status === 'watching' ||
+      raw.watch_status === 'watched'
+        ? raw.watch_status
+        : '',
+    watched_at: typeof raw.watched_at === 'string' ? raw.watched_at : '',
+    personal_rating:
+      typeof raw.personal_rating === 'number' ? raw.personal_rating : 0,
+    watch_note: typeof raw.watch_note === 'string' ? raw.watch_note : '',
   };
 }
 
@@ -849,7 +860,18 @@ export async function getResourceFiles(
   };
 }
 
-// 12-14. Library Watchlist
+// 12-14. Library Watchlist & Watch Stats
+export async function getWatchStats(
+  year = 'all'
+): Promise<WatchStats> {
+  const qs = new URLSearchParams();
+  if (year && year !== 'all') {
+    qs.set('year', year);
+  }
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return requestJson<WatchStats>(`/api/v1/library/stats${suffix}`);
+}
+
 export async function getWatchlist(
   status: 'all' | 'want' | 'watching' | 'watched' = 'all'
 ): Promise<{ items: WatchlistItem[] }> {

@@ -42,14 +42,16 @@ type MediaCard struct {
 
 type MediaDetail struct {
 	MediaCard
-	Summary     string   `json:"summary"`
-	Directors   []string `json:"directors"`
-	Actors      []string `json:"actors"`
-	Duration    string   `json:"duration,omitempty"`
-	Episodes    int      `json:"episodes,omitempty"`
-	ExternalURL string   `json:"external_url,omitempty"`
-	WatchStatus string   `json:"watch_status,omitempty"`
-	WatchNote   string   `json:"watch_note,omitempty"`
+	Summary        string   `json:"summary"`
+	Directors      []string `json:"directors"`
+	Actors         []string `json:"actors"`
+	Duration       string   `json:"duration,omitempty"`
+	Episodes       int      `json:"episodes,omitempty"`
+	ExternalURL    string   `json:"external_url,omitempty"`
+	WatchStatus    string   `json:"watch_status,omitempty"`
+	WatchedAt      string   `json:"watched_at,omitempty"`
+	PersonalRating float64  `json:"personal_rating,omitempty"`
+	WatchNote      string   `json:"watch_note,omitempty"`
 }
 
 type DiscoverParams struct {

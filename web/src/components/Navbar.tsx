@@ -1,4 +1,4 @@
-import { Compass, Film, FolderHeart, HardDrive, Home, MessageSquarePlus, Monitor, Moon, Settings, Sun } from 'lucide-react';
+import { Compass, Film, HardDrive, Home, MessageSquarePlus, Monitor, Moon, Settings, Sun, User } from 'lucide-react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useTheme } from '../context/ThemeContext';
 import { useUI } from '../context/UIContext';
@@ -8,7 +8,7 @@ const NAV_ITEMS = [
   { to: '/', label: '首页', icon: Home, end: true },
   { to: '/discovery', label: '发现', icon: Compass, end: false },
   { to: '/search', label: '搜盘', icon: HardDrive, end: false },
-  { to: '/library', label: '片单', icon: FolderHeart, end: false },
+  { to: '/me', label: '我的', icon: User, end: false, aliases: ['/library'] },
   { to: '/settings', label: '设置', icon: Settings, end: false },
 ];
 
@@ -53,6 +53,9 @@ export function Navbar() {
             <nav aria-label="主导航" className="hidden items-center gap-1 md:flex">
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
+                const aliasMatch =
+                  'aliases' in item &&
+                  item.aliases?.some((p) => location.pathname.startsWith(p));
                 return (
                   <NavLink
                     key={item.to}
@@ -60,7 +63,7 @@ export function Navbar() {
                     end={item.end}
                     className={({ isActive }) =>
                       `inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium transition-colors ${
-                        isActive
+                        isActive || aliasMatch
                           ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300'
                           : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-slate-100'
                       }`
@@ -123,6 +126,9 @@ export function Navbar() {
       >
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
+          const aliasMatch =
+            'aliases' in item &&
+            item.aliases?.some((p) => location.pathname.startsWith(p));
           return (
             <NavLink
               key={item.to}
@@ -130,7 +136,7 @@ export function Navbar() {
               end={item.end}
               className={({ isActive }) =>
                 `flex flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-medium transition-colors ${
-                  isActive
+                  isActive || aliasMatch
                     ? 'text-brand-600 dark:text-brand-400'
                     : 'text-slate-500 dark:text-slate-400'
                 }`

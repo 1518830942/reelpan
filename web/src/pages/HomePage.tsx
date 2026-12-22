@@ -4,6 +4,7 @@ import {
   BookmarkCheck,
   Compass,
   Flame,
+  Plus,
   Search,
   Sparkles,
   Star,
@@ -11,15 +12,21 @@ import {
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { getHotSearches, getWatchlist } from '../api';
-import { MediaDrawer, type MediaDrawerTarget } from '../components/MediaDrawer';
+import {
+  MediaDrawer,
+  type MediaDrawerTarget,
+  WATCHLIST_UPDATED_EVENT,
+} from '../components/MediaDrawer';
 import { PosterImage } from '../components/PosterImage';
 import { SearchBox } from '../components/SearchBox';
+import { useUI } from '../context/UIContext';
 import type { HotKeywordItem, WatchlistItem } from '../types';
 import {
   CLASSIC_DOUBAN_SHORTCUTS,
   GENRE_RANK_SHORTCUTS,
   PERIOD_RANK_SHORTCUTS,
 } from '../utils/catalogFallback';
+import { formatWatchedDateFriendly } from '../utils/date';
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   want: {
@@ -38,6 +45,7 @@ const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
 
 export default function HomePage() {
   const navigate = useNavigate();
+  const { openLogWatchedModal } = useUI();
   const [hotWindow, setHotWindow] = useState<'realtime' | 'popular'>(
     'realtime'
   );
@@ -83,6 +91,9 @@ export default function HomePage() {
 
   useEffect(() => {
     loadWatchlist();
+    const onUpdated = () => loadWatchlist();
+    window.addEventListener(WATCHLIST_UPDATED_EVENT, onUpdated);
+    return () => window.removeEventListener(WATCHLIST_UPDATED_EVENT, onUpdated);
   }, [loadWatchlist]);
 
   const handleSubmitSearch = (keyword: string, aliases?: string[]) => {
@@ -310,23 +321,33 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 我的片单横向速览条 */}
+      {/* 我的观影与片单速览条 */}
       <section aria-labelledby="home-watchlist-heading" className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2
             id="home-watchlist-heading"
             className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-100"
           >
             <BookmarkCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-            <span>我的片单速览</span>
+            <span>我的观影与片单速览</span>
           </h2>
-          <Link
-            to="/library?tab=watchlist"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300"
-          >
-            <span>管理片单与收藏</span>
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => openLogWatchedModal()}
+              className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>记录看过</span>
+            </button>
+            <Link
+              to="/me"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300"
+            >
+              <span>观影统计与我的</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
         </div>
 
         {watchlist.length > 0 ? (
@@ -373,6 +394,11 @@ export default function HomePage() {
                     <p className="mt-1.5 line-clamp-1 text-xs font-semibold text-slate-800 group-hover:text-brand-600 dark:text-slate-200 dark:group-hover:text-brand-400">
                       {item.title}
                     </p>
+                    {item.status === 'watched' && item.watched_at ? (
+                      <p className="mt-0.5 line-clamp-1 font-mono text-[11px] text-emerald-600 dark:text-emerald-400">
+                        {formatWatchedDateFriendly(item.watched_at)}看过
+                      </p>
+                    ) : null}
                   </div>
 
                   <button
@@ -394,14 +420,23 @@ export default function HomePage() {
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-slate-200 bg-white/60 px-4 py-4 dark:border-slate-800 dark:bg-[#141821]/60">
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              片单还是空的。在「片库发现」点开任意影视卡片即可一键标记想看、在看并记录笔记。
+              还没有观影记录。可以点「记录看过」快速记下最近看过的电影与日期，或去「片库发现」点开影片卡片标记想看/已看。
             </p>
-            <Link
-              to="/discovery"
-              className="rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
-            >
-              去逛逛片库
-            </Link>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => openLogWatchedModal()}
+                className="rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+              >
+                + 记录看过
+              </button>
+              <Link
+                to="/discovery"
+                className="rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
+              >
+                去逛逛片库
+              </Link>
+            </div>
           </div>
         )}
       </section>

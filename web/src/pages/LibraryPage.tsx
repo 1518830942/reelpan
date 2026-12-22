@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  BarChart3,
   Bookmark,
+  Calendar,
   Check,
   CheckCircle2,
   Clock,
@@ -16,6 +18,7 @@ import {
   Star,
   Tag,
   Trash2,
+  User,
 } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -28,29 +31,43 @@ import {
   getSavedResources,
   getSearchHistory,
   getWatchlist,
+  getWatchStats,
   getWishes,
   saveWatchlistItem,
   updateWishStatus,
 } from '../api';
-import { MediaDrawer, type MediaDrawerTarget } from '../components/MediaDrawer';
+import {
+  MediaDrawer,
+  WATCHLIST_UPDATED_EVENT,
+  type MediaDrawerTarget,
+} from '../components/MediaDrawer';
 import { PosterImage } from '../components/PosterImage';
 import { CheckStatusBadge } from '../components/ResourceCard';
+import { WatchStatsPanel } from '../components/WatchStatsPanel';
 import { WISH_CREATED_EVENT } from '../components/WishModal';
 import { useToast } from '../context/ToastContext';
+import { useUI } from '../context/UIContext';
 import type {
   SavedResource,
   SearchHistoryItem,
   WatchlistItem,
+  WatchStats,
   WatchStatus,
   WishItem,
 } from '../types';
 import { copyTextToClipboard, formatShareCopyText } from '../utils/clipboard';
+import { formatWatchedDateFriendly, todayDateString } from '../utils/date';
 import { formatBytes, getDriveMeta } from '../utils/drives';
 import { isSafeShareUrl, openSafeExternalUrl } from '../utils/urlSafety';
 
-type LibraryTab = 'watchlist' | 'saved' | 'history' | 'wishes';
+type LibraryTab = 'stats' | 'watchlist' | 'saved' | 'history' | 'wishes';
 
-const TABS: Array<{ id: LibraryTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+const TABS: Array<{
+  id: LibraryTab;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
+  { id: 'stats', label: '观影统计', icon: BarChart3 },
   { id: 'watchlist', label: '我的片单', icon: Film },
   { id: 'saved', label: '收藏资源', icon: Bookmark },
   { id: 'history', label: '搜索足迹', icon: Clock },
@@ -61,12 +78,18 @@ export default function LibraryPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { showToast } = useToast();
+  const { openLogWatchedModal } = useUI();
 
   const rawTab = searchParams.get('tab') as LibraryTab | null;
   const activeTab: LibraryTab =
-    rawTab && ['watchlist', 'saved', 'history', 'wishes'].includes(rawTab)
+    rawTab && ['stats', 'watchlist', 'saved', 'history', 'wishes'].includes(rawTab)
       ? rawTab
-      : 'watchlist';
+      : 'stats';
+
+  // 0. Watch stats state
+  const [statsYear, setStatsYear] = useState<string>('all');
+  const [watchStats, setWatchStats] = useState<WatchStats | null>(null);
+  const [statsLoading, setStatsLoading] = useState(false);
 
   // 1. Watchlist state
   const [watchFilter, setWatchFilter] = useState<'all' | WatchStatus>('all');
@@ -95,6 +118,18 @@ export default function LibraryPage() {
   const [addingWish, setAddingWish] = useState(false);
   const wishTitleInputRef = useRef<HTMLInputElement>(null);
   const wishComposingRef = useRef(false);
+
+  const loadStats = useCallback(async (year: string) => {
+    setStatsLoading(true);
+    try {
+      const res = await getWatchStats(year);
+      setWatchStats(res);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '加载观影统计失败', 'error');
+    } finally {
+      setStatsLoading(false);
+    }
+  }, [showToast]);
 
   const loadWatchlist = useCallback(async (status: 'all' | WatchStatus) => {
     setWatchLoading(true);
@@ -145,7 +180,9 @@ export default function LibraryPage() {
   }, [showToast]);
 
   useEffect(() => {
-    if (activeTab === 'watchlist') {
+    if (activeTab === 'stats') {
+      void loadStats(statsYear);
+    } else if (activeTab === 'watchlist') {
       void loadWatchlist(watchFilter);
     } else if (activeTab === 'saved') {
       void loadSaved();
@@ -154,7 +191,16 @@ export default function LibraryPage() {
     } else if (activeTab === 'wishes') {
       void loadWishes();
     }
-  }, [activeTab, watchFilter, loadWatchlist, loadSaved, loadHistory, loadWishes]);
+  }, [
+    activeTab,
+    statsYear,
+    watchFilter,
+    loadStats,
+    loadWatchlist,
+    loadSaved,
+    loadHistory,
+    loadWishes,
+  ]);
 
   // 监听顶栏「求片登记」弹窗新增事件，实时同步刷新
   useEffect(() => {
@@ -164,6 +210,20 @@ export default function LibraryPage() {
     window.addEventListener(WISH_CREATED_EVENT, onWishCreated);
     return () => window.removeEventListener(WISH_CREATED_EVENT, onWishCreated);
   }, [loadWishes]);
+
+  // 监听全局「记录看过」或片单变更事件，实时刷新观影统计与片单
+  useEffect(() => {
+    const onWatchlistUpdated = () => {
+      if (activeTab === 'stats') {
+        void loadStats(statsYear);
+      } else if (activeTab === 'watchlist') {
+        void loadWatchlist(watchFilter);
+      }
+    };
+    window.addEventListener(WATCHLIST_UPDATED_EVENT, onWatchlistUpdated);
+    return () =>
+      window.removeEventListener(WATCHLIST_UPDATED_EVENT, onWatchlistUpdated);
+  }, [activeTab, statsYear, watchFilter, loadStats, loadWatchlist]);
 
   useEffect(() => {
     const timers = noteTimersRef.current;
@@ -178,12 +238,19 @@ export default function LibraryPage() {
     setSearchParams({ tab }, { replace: false });
   };
 
-  // 片单状态与内联备注防抖自动保存
+  // 片单状态、观影日期与内联备注自动保存
   const handleInlineWatchStatusChange = async (
     item: WatchlistItem,
     nextStatus: WatchStatus
   ) => {
-    const updated = { ...item, status: nextStatus };
+    const updated: WatchlistItem = {
+      ...item,
+      status: nextStatus,
+      watched_at:
+        nextStatus === 'watched'
+          ? item.watched_at || todayDateString()
+          : item.watched_at,
+    };
     setWatchlist((prev) =>
       prev
         .map((w) =>
@@ -193,9 +260,44 @@ export default function LibraryPage() {
     );
     try {
       await saveWatchlistItem(updated);
-      showToast('已更新片单状态', 'success');
+      showToast(
+        nextStatus === 'watched'
+          ? `已标记看过（${updated.watched_at}）`
+          : '已更新片单状态',
+        'success'
+      );
+      if (activeTab === 'stats') {
+        void loadStats(statsYear);
+      }
     } catch (err) {
       showToast(err instanceof Error ? err.message : '更新失败', 'error');
+    }
+  };
+
+  const handleInlineWatchedDateChange = async (
+    item: WatchlistItem,
+    nextDate: string
+  ) => {
+    const cleanDate = nextDate.trim();
+    if (!cleanDate) return;
+    const updated: WatchlistItem = {
+      ...item,
+      status: 'watched',
+      watched_at: cleanDate,
+    };
+    setWatchlist((prev) =>
+      prev.map((w) =>
+        w.source === item.source && w.media_id === item.media_id ? updated : w
+      )
+    );
+    try {
+      await saveWatchlistItem(updated);
+      showToast(`已更新看过日期为 ${cleanDate}`, 'success');
+      if (activeTab === 'stats') {
+        void loadStats(statsYear);
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '更新日期失败', 'error');
     }
   };
 
@@ -376,20 +478,34 @@ export default function LibraryPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-5 px-3.5 py-6 sm:px-6">
-      <div>
-        <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl dark:text-slate-100">
-          我的片单与收藏
-        </h1>
-        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-          本地 SQLite 持久化保存 · 观影进度、收藏网盘链接、历史检索足迹与求片备忘
+      <div className="space-y-1">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="flex items-center gap-2 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl dark:text-slate-100">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-brand-600 text-white shadow-sm">
+              <User className="h-4 w-4" />
+            </span>
+            <span>我的</span>
+          </h1>
+
+          <button
+            type="button"
+            onClick={() => openLogWatchedModal()}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700 sm:text-sm"
+          >
+            <Plus className="h-4 w-4" />
+            <span>记录看过</span>
+          </button>
+        </div>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          个人观影统计与记录时间线 · 片单、收藏、足迹与求片均持久化保存在本地
         </p>
       </div>
 
-      {/* 4 大分区 Tab */}
+      {/* 5 大分区 Tab（手机端单行横向可滑） */}
       <div
         role="tablist"
-        aria-label="个人片单分区"
-        className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-sm dark:border-slate-800 dark:bg-[#141821]"
+        aria-label="我的个人中心分区"
+        className="no-scrollbar flex flex-nowrap gap-1.5 overflow-x-auto rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-sm sm:flex-wrap dark:border-slate-800 dark:bg-[#141821]"
       >
         {TABS.map((t) => {
           const Icon = t.icon;
@@ -401,18 +517,40 @@ export default function LibraryPage() {
               role="tab"
               aria-selected={active}
               onClick={() => switchTab(t.id)}
-              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-colors sm:flex-none sm:px-4 sm:text-sm ${
+              className={`inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors sm:px-4 sm:text-sm ${
                 active
                   ? 'bg-brand-600 text-white shadow-sm'
                   : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
               }`}
             >
-              <Icon className="h-4 w-4" />
+              <Icon className="h-4 w-4 shrink-0" />
               <span>{t.label}</span>
             </button>
           );
         })}
       </div>
+
+      {/* Tab 0: 观影统计与时间线 */}
+      {activeTab === 'stats' ? (
+        <WatchStatsPanel
+          stats={watchStats}
+          loading={statsLoading}
+          selectedYear={statsYear}
+          onSelectYear={(nextYear) => setStatsYear(nextYear)}
+          onOpenLogWatched={() => openLogWatchedModal()}
+          onOpenDetail={(item) => setDrawerTarget(item)}
+          onUpdateWatchedDate={(item, nextDate) => {
+            void handleInlineWatchedDateChange(item, nextDate);
+          }}
+          onSearchItem={(item) => {
+            const qs = new URLSearchParams({ q: item.title });
+            if (item.aliases && item.aliases.length > 0) {
+              qs.set('aliases', item.aliases.join(','));
+            }
+            navigate(`/search?${qs.toString()}`);
+          }}
+        />
+      ) : null}
 
       {/* Tab 1: 我的片单 */}
       {activeTab === 'watchlist' ? (
@@ -553,6 +691,36 @@ export default function LibraryPage() {
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
+
+                    {item.status === 'watched' ? (
+                      <div className="flex flex-wrap items-center gap-2 rounded-xl bg-emerald-50/80 px-2.5 py-1.5 dark:bg-emerald-500/10">
+                        <label className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                          <Calendar className="h-3 w-3 shrink-0" />
+                          <span>看过日期</span>
+                        </label>
+                        <input
+                          type="date"
+                          aria-label={`${item.title} 看过日期`}
+                          value={item.watched_at || todayDateString()}
+                          max={todayDateString()}
+                          onChange={(e) =>
+                            handleInlineWatchedDateChange(item, e.target.value)
+                          }
+                          className="min-w-0 rounded-lg border border-emerald-200 bg-white px-2 py-0.5 font-mono text-base text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-emerald-500/30 dark:bg-slate-900 dark:text-slate-100"
+                        />
+                        {item.watched_at ? (
+                          <span className="text-[11px] text-emerald-700/80 dark:text-emerald-300/80">
+                            {formatWatchedDateFriendly(item.watched_at)}
+                          </span>
+                        ) : null}
+                        {item.personal_rating && item.personal_rating > 0 ? (
+                          <span className="ml-auto inline-flex items-center gap-0.5 text-xs font-semibold text-amber-600 dark:text-amber-300">
+                            <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                            我的 {item.personal_rating} 星
+                          </span>
+                        ) : null}
+                      </div>
+                    ) : null}
 
                     <input
                       type="text"
@@ -987,6 +1155,9 @@ export default function LibraryPage() {
             }
             return [updated, ...rest];
           });
+          if (activeTab === 'stats') {
+            void loadStats(statsYear);
+          }
         }}
       />
     </div>

@@ -7,7 +7,8 @@ export interface HealthResponse {
 }
 
 export interface SuggestItem {
-  id: string;
+  id?: string;
+  media_id?: string;
   source?: string;
   media_type?: string;
   type?: string;
@@ -69,6 +70,8 @@ export interface DiscoverItem {
   rating_count?: number;
   poster_url?: string;
   subtitle?: string;
+  genres?: string[];
+  regions?: string[];
   badge?: string;
   episodes_info?: string;
 }
@@ -107,6 +110,10 @@ export interface MediaDetail {
   episodes?: string;
   pubdate?: string;
   external_url?: string;
+  watch_status?: WatchStatus | '';
+  watched_at?: string;
+  personal_rating?: number;
+  watch_note?: string;
 }
 
 export interface FileNode {
@@ -210,7 +217,45 @@ export interface WatchlistItem {
   subtitle: string;
   status: WatchStatus;
   note: string;
+  watched_at?: string;
+  personal_rating?: number;
+  genres?: string[];
+  regions?: string[];
   updated_at?: number;
+}
+
+export interface MonthlyStat {
+  month: string;
+  label: string;
+  count: number;
+}
+
+export interface BucketStat {
+  name: string;
+  count: number;
+}
+
+export interface WatchStats {
+  selected_year: string;
+  available_years: string[];
+  total_watched: number;
+  period_watched: number;
+  this_year_watched: number;
+  this_month_watched: number;
+  movie_watched: number;
+  tv_watched: number;
+  want_count: number;
+  watching_count: number;
+  saved_count: number;
+  wish_count: number;
+  avg_douban_rating: number;
+  avg_personal_rating: number;
+  personal_rated_count: number;
+  monthly_counts: MonthlyStat[];
+  top_genres: BucketStat[];
+  top_regions: BucketStat[];
+  release_decades: BucketStat[];
+  timeline: WatchlistItem[];
 }
 
 export interface SavedResource {

@@ -137,6 +137,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/v1/resources/{id}/files", s.handleResourceFiles)
 	s.mux.HandleFunc("POST /api/v1/resources/check", s.handleResourcesCheck)
 
+	s.mux.HandleFunc("GET /api/v1/library/stats", s.handleLibraryStats)
 	s.mux.HandleFunc("GET /api/v1/library/watchlist", s.handleListWatchlist)
 	s.mux.HandleFunc("POST /api/v1/library/watchlist", s.handleUpsertWatchlist)
 	s.mux.HandleFunc("DELETE /api/v1/library/watchlist", s.handleDeleteWatchlist)
@@ -515,7 +516,17 @@ func (s *Server) handleResourcesCheck(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"results": results})
 }
 
-// --- 片单、收藏、历史与求片 ---
+// --- 片单、观影统计、收藏、历史与求片 ---
+
+func (s *Server) handleLibraryStats(w http.ResponseWriter, r *http.Request) {
+	year := strings.TrimSpace(r.URL.Query().Get("year"))
+	stats, err := s.deps.Store.GetWatchStats(year)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "计算观影统计失败")
+		return
+	}
+	writeJSON(w, http.StatusOK, stats)
+}
 
 func (s *Server) handleListWatchlist(w http.ResponseWriter, r *http.Request) {
 	items, err := s.deps.Store.ListWatchlist(strings.TrimSpace(r.URL.Query().Get("status")))

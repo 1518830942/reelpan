@@ -104,3 +104,153 @@ func TestStoreCRUDAndAntiWipeGuardrails(t *testing.T) {
 		t.Fatalf("ImportBackup valid bundle: %v", err)
 	}
 }
+
+func TestWatchlistDatesStatsAndBackup(t *testing.T) {
+	dir := t.TempDir()
+	st, err := Open(dir, DefaultSettings("", true))
+	if err != nil {
+		t.Fatalf("Open store: %v", err)
+	}
+	defer st.Close()
+
+	today := time.Now().Format("2006-01-02")
+	curYear := time.Now().Format("2006")
+
+	// 1. 标记为 watched 但不传 watched_at 时自动填当天，并裁剪 personal_rating 到 0~5
+	it1, err := st.UpsertWatchlist(WatchlistItem{
+		MediaID:        "1889243",
+		Source:         "douban",
+		MediaType:      "movie",
+		Title:          "星际穿越",
+		Year:           "2014",
+		Rating:         9.4,
+		Status:         "watched",
+		PersonalRating: 8, // 应裁剪为 5
+		Genres:         []string{"科幻", "剧情"},
+		Regions:        []string{"美国", "英国"},
+		Note:           "IMAX 震撼",
+	})
+	if err != nil {
+		t.Fatalf("UpsertWatchlist it1: %v", err)
+	}
+	if it1.WatchedAt != today {
+		t.Fatalf("expected auto watched_at=%s, got %q", today, it1.WatchedAt)
+	}
+	if it1.PersonalRating != 5 {
+		t.Fatalf("expected clamped personal_rating=5, got %v", it1.PersonalRating)
+	}
+
+	// 2. 更新备注时不传 watched_at 应保留原观影日期
+	it1Updated, err := st.UpsertWatchlist(WatchlistItem{
+		MediaID:   "1889243",
+		Source:    "douban",
+		MediaType: "movie",
+		Title:     "星际穿越",
+		Year:      "2014",
+		Rating:    9.4,
+		Status:    "watched",
+		Note:      "二刷依然震撼",
+	})
+	if err != nil {
+		t.Fatalf("UpsertWatchlist preserve date: %v", err)
+	}
+	if it1Updated.WatchedAt != today {
+		t.Fatalf("expected preserved watched_at=%s, got %q", today, it1Updated.WatchedAt)
+	}
+
+	// 3. 插入一条带自定义历史日期且从豆瓣 subtitle 自动解析类型/地区的旧格式剧集记录
+	_, err = st.UpsertWatchlist(WatchlistItem{
+		MediaID:        "26363254",
+		Source:         "douban",
+		MediaType:      "tv",
+		Title:          "无人生还",
+		Year:           "2015",
+		Rating:         8.2,
+		Subtitle:       "2015 / 英国 / 剧情 悬疑 犯罪 / 克雷格·比贝洛斯",
+		Status:         "watched",
+		WatchedAt:      "2024-06-15",
+		PersonalRating: 4,
+	})
+	if err != nil {
+		t.Fatalf("UpsertWatchlist it2: %v", err)
+	}
+
+	// 4. 插入一条「想看」记录，确认不会计入已看总数但会计入 WantCount
+	_, err = st.UpsertWatchlist(WatchlistItem{
+		MediaID:   "1291546",
+		Source:    "douban",
+		MediaType: "movie",
+		Title:     "控方证人",
+		Year:      "1957",
+		Rating:    9.6,
+		Status:    "want",
+	})
+	if err != nil {
+		t.Fatalf("UpsertWatchlist want: %v", err)
+	}
+
+	// 5. 全量观影统计校验
+	allStats, err := st.GetWatchStats("all")
+	if err != nil {
+		t.Fatalf("GetWatchStats all: %v", err)
+	}
+	if allStats.TotalWatched != 2 || allStats.PeriodWatched != 2 {
+		t.Fatalf("expected total/period watched=2, got %d/%d", allStats.TotalWatched, allStats.PeriodWatched)
+	}
+	if allStats.MovieWatched != 1 || allStats.TVWatched != 1 || allStats.WantCount != 1 {
+		t.Fatalf("unexpected breakdown: movie=%d tv=%d want=%d", allStats.MovieWatched, allStats.TVWatched, allStats.WantCount)
+	}
+	if allStats.ThisYearWatched != 1 || allStats.ThisMonthWatched != 1 {
+		t.Fatalf("unexpected this year/month: %d/%d", allStats.ThisYearWatched, allStats.ThisMonthWatched)
+	}
+	if len(allStats.MonthlyCounts) != 12 {
+		t.Fatalf("expected 12 monthly buckets, got %d", len(allStats.MonthlyCounts))
+	}
+	if len(allStats.Timeline) != 2 || allStats.Timeline[0].MediaID != "1889243" || allStats.Timeline[1].MediaID != "26363254" {
+		t.Fatalf("expected timeline sorted desc by watched_at, got %+v", allStats.Timeline)
+	}
+	// subtitle 解析的 悬疑/英国 应进入 TopGenres/TopRegions
+	foundGenre := false
+	for _, g := range allStats.TopGenres {
+		if g.Name == "剧情" && g.Count == 2 {
+			foundGenre = true
+		}
+	}
+	if !foundGenre {
+		t.Fatalf("expected genre '剧情' count=2 from explicit+subtitle, got %+v", allStats.TopGenres)
+	}
+
+	// 6. 按年份筛选统计（2024 vs 当年）
+	y2024, err := st.GetWatchStats("2024")
+	if err != nil {
+		t.Fatalf("GetWatchStats 2024: %v", err)
+	}
+	if y2024.PeriodWatched != 1 || y2024.TotalWatched != 2 || len(y2024.Timeline) != 1 || y2024.Timeline[0].WatchedAt != "2024-06-15" {
+		t.Fatalf("unexpected 2024 stats: %+v", y2024)
+	}
+	if y2024.MonthlyCounts[5].Month != "2024-06" || y2024.MonthlyCounts[5].Count != 1 {
+		t.Fatalf("expected 2024-06 count=1, got %+v", y2024.MonthlyCounts[5])
+	}
+
+	yCur, err := st.GetWatchStats(curYear)
+	if err != nil {
+		t.Fatalf("GetWatchStats %s: %v", curYear, err)
+	}
+	if yCur.PeriodWatched != 1 || yCur.Timeline[0].Title != "星际穿越" {
+		t.Fatalf("unexpected %s stats: %+v", curYear, yCur)
+	}
+
+	// 7. 备份导出再全量还原后 watched_at / personal_rating / genres / regions 完整保留
+	bundle, err := st.ExportBackup()
+	if err != nil {
+		t.Fatalf("ExportBackup: %v", err)
+	}
+	raw, _ := json.Marshal(bundle)
+	if _, err := st.ImportBackup(raw, true); err != nil {
+		t.Fatalf("ImportBackup: %v", err)
+	}
+	restored, err := st.GetWatchlistItem("douban", "26363254")
+	if err != nil || restored == nil || restored.WatchedAt != "2024-06-15" || restored.PersonalRating != 4 {
+		t.Fatalf("expected restored watched_at=2024-06-15 & personal_rating=4, got err=%v item=%+v", err, restored)
+	}
+}

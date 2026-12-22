@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-const AppVersion = "1.1.0"
+const AppVersion = "1.2.0"
 
 // FastWaveChannels 第一梯队高产多网盘 Telegram 频道（用于 1~2 秒首屏 SSE 秒出结果，覆盖百度/夸克/阿里/123/天翼/迅雷/UC/115）。
 var FastWaveChannels = []string{

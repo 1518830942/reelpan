@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BookmarkCheck,
+  Calendar,
   Check,
   Loader2,
   Search,
@@ -22,8 +23,11 @@ import type {
   WatchlistItem,
   WatchStatus,
 } from '../types';
+import { daysAgoDateString, todayDateString } from '../utils/date';
 import { stripImageProxyUrl } from '../utils/urlSafety';
 import { PosterImage } from './PosterImage';
+
+export const WATCHLIST_UPDATED_EVENT = 'reelpan:watchlist-updated';
 
 export type MediaDrawerTarget = DiscoverItem | WatchlistItem;
 
@@ -71,6 +75,8 @@ export function MediaDrawer({
   const [loadingDetail, setLoadingDetail] = useState(false);
 
   const [watchStatus, setWatchStatus] = useState<WatchStatus | null>(null);
+  const [watchedAt, setWatchedAt] = useState('');
+  const [personalRating, setPersonalRating] = useState(0);
   const [note, setNote] = useState('');
   const [saveHint, setSaveHint] = useState<'idle' | 'saving' | 'saved'>('idle');
 
@@ -86,11 +92,27 @@ export function MediaDrawer({
   const mediaType = target?.media_type || 'movie';
 
   const buildPayload = useCallback(
-    (status: WatchStatus, noteValue: string): WatchlistItem | null => {
+    (
+      status: WatchStatus,
+      noteValue: string,
+      watchedDateValue: string,
+      personalRatingValue: number
+    ): WatchlistItem | null => {
       if (!target || !mediaId) return null;
       const mergedAliases = detail?.aliases?.length
         ? detail.aliases
         : target.aliases || [];
+      const mergedGenres = detail?.genres?.length
+        ? detail.genres
+        : target.genres || [];
+      const mergedRegions = detail?.regions?.length
+        ? detail.regions
+        : target.regions || [];
+      const effectiveWatchedAt =
+        status === 'watched'
+          ? watchedDateValue.trim() || todayDateString()
+          : watchedDateValue.trim();
+
       return {
         media_id: mediaId,
         source,
@@ -109,6 +131,10 @@ export function MediaDrawer({
             .join(' / '),
         status,
         note: noteValue,
+        watched_at: effectiveWatchedAt,
+        personal_rating: personalRatingValue,
+        genres: mergedGenres,
+        regions: mergedRegions,
       };
     },
     [target, mediaId, source, mediaType, detail]
@@ -116,17 +142,24 @@ export function MediaDrawer({
 
   useEffect(() => {
     if (watchStatus) {
-      latestPayloadRef.current = buildPayload(watchStatus, note);
+      latestPayloadRef.current = buildPayload(
+        watchStatus,
+        note,
+        watchedAt,
+        personalRating
+      );
     } else {
       latestPayloadRef.current = null;
     }
-  }, [watchStatus, note, buildPayload]);
+  }, [watchStatus, note, watchedAt, personalRating, buildPayload]);
 
   // 初始化抽屉目标与片单状态
   useEffect(() => {
     if (!target) {
       setDetail(null);
       setWatchStatus(null);
+      setWatchedAt('');
+      setPersonalRating(0);
       setNote('');
       setSaveHint('idle');
       dirtyRef.current = false;
@@ -135,12 +168,18 @@ export function MediaDrawer({
 
     if (initialWatchItem) {
       setWatchStatus(initialWatchItem.status);
+      setWatchedAt(initialWatchItem.watched_at || '');
+      setPersonalRating(initialWatchItem.personal_rating || 0);
       setNote(initialWatchItem.note || '');
     } else if ('status' in target && target.status) {
       setWatchStatus(target.status);
+      setWatchedAt(target.watched_at || '');
+      setPersonalRating(target.personal_rating || 0);
       setNote(target.note || '');
     } else {
       setWatchStatus(null);
+      setWatchedAt('');
+      setPersonalRating(0);
       setNote('');
     }
     setSaveHint('idle');
@@ -149,11 +188,30 @@ export function MediaDrawer({
     const id = extractMediaId(target);
     if (!id) return;
 
+    // 手动自定义录入的条目不请求上游豆瓣详情
+    if (target.source === 'manual') {
+      setDetail(null);
+      setLoadingDetail(false);
+      return;
+    }
+
     const controller = new AbortController();
     setLoadingDetail(true);
-    getMediaDetail(target.source || 'douban', target.media_type || 'movie', id, controller.signal)
+    getMediaDetail(
+      target.source || 'douban',
+      target.media_type || 'movie',
+      id,
+      controller.signal
+    )
       .then((res) => {
         setDetail(res);
+        // 若打开时未传 initialWatchItem，用服务端实时回填的片单状态同步抽屉
+        if (!initialWatchItem && !('status' in target) && res.watch_status && !dirtyRef.current) {
+          setWatchStatus(res.watch_status);
+          if (res.watched_at) setWatchedAt(res.watched_at);
+          if (res.personal_rating) setPersonalRating(res.personal_rating);
+          if (res.watch_note) setNote(res.watch_note);
+        }
       })
       .catch(() => {
         // 即使上游详情偶发慢，也保留卡片信息正常展示与加片单搜资源
@@ -177,8 +235,15 @@ export function MediaDrawer({
       try {
         const res = await saveWatchlistItem(payload);
         if (seq === saveSeqRef.current) {
+          const savedItem = res.item ?? payload;
+          if (savedItem.watched_at && savedItem.status === 'watched') {
+            setWatchedAt(savedItem.watched_at);
+          }
           setSaveHint('saved');
-          onWatchlistUpdated?.(res.item ?? payload, payload.media_id, payload.source);
+          onWatchlistUpdated?.(savedItem, payload.media_id, payload.source);
+          window.dispatchEvent(
+            new CustomEvent(WATCHLIST_UPDATED_EVENT, { detail: savedItem })
+          );
         }
       } catch (err) {
         if (seq === saveSeqRef.current) {
@@ -248,8 +313,50 @@ export function MediaDrawer({
       window.clearTimeout(debounceTimerRef.current);
       debounceTimerRef.current = null;
     }
+    const nextDate =
+      nextStatus === 'watched' ? watchedAt || todayDateString() : watchedAt;
     setWatchStatus(nextStatus);
-    const payload = buildPayload(nextStatus, note);
+    if (nextStatus === 'watched' && !watchedAt) {
+      setWatchedAt(nextDate);
+    }
+    const payload = buildPayload(nextStatus, note, nextDate, personalRating);
+    if (payload) {
+      latestPayloadRef.current = payload;
+      void persistWatchlist(payload);
+    }
+  };
+
+  const handleWatchedDateChange = (nextDate: string) => {
+    if (debounceTimerRef.current) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    const clean = nextDate.trim();
+    setWatchedAt(clean);
+    const activeStatus: WatchStatus = 'watched';
+    if (watchStatus !== 'watched') {
+      setWatchStatus('watched');
+    }
+    const payload = buildPayload(activeStatus, note, clean, personalRating);
+    if (payload) {
+      latestPayloadRef.current = payload;
+      void persistWatchlist(payload);
+    }
+  };
+
+  const handlePersonalRatingChange = (starValue: number) => {
+    if (debounceTimerRef.current) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    const nextRating = personalRating === starValue ? 0 : starValue;
+    const nextDate = watchedAt || todayDateString();
+    setPersonalRating(nextRating);
+    setWatchStatus('watched');
+    if (!watchedAt) {
+      setWatchedAt(nextDate);
+    }
+    const payload = buildPayload('watched', note, nextDate, nextRating);
     if (payload) {
       latestPayloadRef.current = payload;
       void persistWatchlist(payload);
@@ -268,10 +375,13 @@ export function MediaDrawer({
       await deleteWatchlistItem(source, mediaId);
       if (seq === saveSeqRef.current) {
         setWatchStatus(null);
+        setWatchedAt('');
+        setPersonalRating(0);
         setNote('');
         setSaveHint('idle');
         latestPayloadRef.current = null;
         onWatchlistUpdated?.(null, mediaId, source);
+        window.dispatchEvent(new CustomEvent(WATCHLIST_UPDATED_EVENT));
         showToast('已从我的片单移除', 'info');
       }
     } catch (err) {
@@ -285,7 +395,7 @@ export function MediaDrawer({
     if (!watchStatus) {
       setWatchStatus('want');
     }
-    const payload = buildPayload(activeStatus, nextNote);
+    const payload = buildPayload(activeStatus, nextNote, watchedAt, personalRating);
     latestPayloadRef.current = payload;
     dirtyRef.current = true;
     setSaveHint('saving');
@@ -468,7 +578,9 @@ export function MediaDrawer({
                     aria-pressed={active}
                     className={`rounded-xl border py-2 text-sm font-medium transition-all ${
                       active
-                        ? 'border-brand-600 bg-brand-600 text-white shadow-sm dark:border-brand-500 dark:bg-brand-600'
+                        ? opt.value === 'watched'
+                          ? 'border-emerald-600 bg-emerald-600 text-white shadow-sm dark:border-emerald-500 dark:bg-emerald-600'
+                          : 'border-brand-600 bg-brand-600 text-white shadow-sm dark:border-brand-500 dark:bg-brand-600'
                         : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 dark:border-slate-700 dark:bg-[#141821] dark:text-slate-300'
                     }`}
                   >
@@ -477,6 +589,82 @@ export function MediaDrawer({
                 );
               })}
             </div>
+
+            {watchStatus === 'watched' ? (
+              <div className="mt-3 space-y-2.5 rounded-xl border border-emerald-200/70 bg-emerald-50/50 p-3 dark:border-emerald-500/20 dark:bg-emerald-500/5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label
+                    htmlFor="drawer-watched-date"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-800 dark:text-emerald-300"
+                  >
+                    <Calendar className="h-3.5 w-3.5" />
+                    <span>观影日期</span>
+                  </label>
+                  <div className="flex items-center gap-1">
+                    {[
+                      { label: '今天', val: todayDateString() },
+                      { label: '昨天', val: daysAgoDateString(1) },
+                      { label: '前天', val: daysAgoDateString(2) },
+                    ].map((quick) => (
+                      <button
+                        key={quick.label}
+                        type="button"
+                        onClick={() => handleWatchedDateChange(quick.val)}
+                        className={`rounded-lg px-2 py-0.5 text-xs font-medium transition-colors ${
+                          watchedAt === quick.val
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-white text-slate-600 hover:bg-emerald-100/70 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-emerald-500/20'
+                        }`}
+                      >
+                        {quick.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <input
+                  id="drawer-watched-date"
+                  type="date"
+                  value={watchedAt || todayDateString()}
+                  max={todayDateString()}
+                  onChange={(e) => handleWatchedDateChange(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-base text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-[#141821] dark:text-slate-100"
+                />
+
+                <div className="flex items-center justify-between gap-2 pt-0.5">
+                  <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                    个人打星（可选）
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {[1, 2, 3, 4, 5].map((star) => {
+                      const filled = star <= personalRating;
+                      return (
+                        <button
+                          key={star}
+                          type="button"
+                          aria-label={`给这部影片打 ${star} 星`}
+                          onClick={() => handlePersonalRatingChange(star)}
+                          className="rounded-md p-1 transition-transform hover:scale-110"
+                        >
+                          <Star
+                            className={`h-4 w-4 ${
+                              filled
+                                ? 'fill-amber-400 text-amber-400'
+                                : 'text-slate-300 dark:text-slate-600'
+                            }`}
+                          />
+                        </button>
+                      );
+                    })}
+                    {personalRating > 0 ? (
+                      <span className="ml-1 font-mono text-xs font-semibold text-amber-600 dark:text-amber-400">
+                        {personalRating}星
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+            ) : null}
 
             <div className="mt-3">
               <label

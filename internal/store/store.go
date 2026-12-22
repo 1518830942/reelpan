@@ -146,6 +146,10 @@ CREATE TABLE IF NOT EXISTS watchlist (
 	subtitle TEXT NOT NULL DEFAULT '',
 	status TEXT NOT NULL DEFAULT 'want',
 	note TEXT NOT NULL DEFAULT '',
+	watched_at TEXT NOT NULL DEFAULT '',
+	personal_rating REAL NOT NULL DEFAULT 0,
+	genres_json TEXT NOT NULL DEFAULT '[]',
+	regions_json TEXT NOT NULL DEFAULT '[]',
 	updated_at INTEGER NOT NULL,
 	PRIMARY KEY (source, media_id)
 );
@@ -178,8 +182,57 @@ CREATE TABLE IF NOT EXISTS wish_requests (
 );
 CREATE INDEX IF NOT EXISTS idx_wish_updated ON wish_requests(updated_at DESC);
 `
-	_, err := s.writeDB.Exec(schema)
-	return err
+	if _, err := s.writeDB.Exec(schema); err != nil {
+		return err
+	}
+	return s.ensureWatchlistColumns()
+}
+
+func (s *Store) ensureWatchlistColumns() error {
+	rows, err := s.writeDB.Query(`PRAGMA table_info(watchlist)`)
+	if err != nil {
+		return err
+	}
+	existing := make(map[string]bool, 16)
+	for rows.Next() {
+		var (
+			cid        int
+			name, ctyp string
+			notNull    int
+			dflt       sql.NullString
+			pk         int
+		)
+		if rows.Scan(&cid, &name, &ctyp, &notNull, &dflt, &pk) == nil {
+			existing[strings.ToLower(name)] = true
+		}
+	}
+	_ = rows.Close()
+
+	addCols := []struct {
+		name string
+		ddl  string
+	}{
+		{"watched_at", `ALTER TABLE watchlist ADD COLUMN watched_at TEXT NOT NULL DEFAULT ''`},
+		{"personal_rating", `ALTER TABLE watchlist ADD COLUMN personal_rating REAL NOT NULL DEFAULT 0`},
+		{"genres_json", `ALTER TABLE watchlist ADD COLUMN genres_json TEXT NOT NULL DEFAULT '[]'`},
+		{"regions_json", `ALTER TABLE watchlist ADD COLUMN regions_json TEXT NOT NULL DEFAULT '[]'`},
+	}
+	for _, col := range addCols {
+		if !existing[col.name] {
+			if _, err := s.writeDB.Exec(col.ddl); err != nil {
+				return err
+			}
+		}
+	}
+
+	// 兼容旧数据：为升级前已标记「已看」但尚无 watched_at 的条目回填观影日期
+	_, _ = s.writeDB.Exec(`
+		UPDATE watchlist
+		SET watched_at = strftime('%Y-%m-%d', updated_at, 'unixepoch', 'localtime')
+		WHERE status = 'watched' AND watched_at = '' AND updated_at > 0
+	`)
+	_, _ = s.writeDB.Exec(`CREATE INDEX IF NOT EXISTS idx_watchlist_status_watched ON watchlist(status, watched_at DESC, updated_at DESC)`)
+	return nil
 }
 
 func (s *Store) loadOrInitSettings(def AppSettings) error {
@@ -618,6 +671,21 @@ func scanResource(sc rowScanner) (Resource, error) {
 
 // --- 个人片单 (Watchlist) ---
 
+func normalizeWatchedDate(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	if len(s) >= 10 {
+		s = s[:10]
+	}
+	t, err := time.Parse("2006-01-02", s)
+	if err != nil {
+		return ""
+	}
+	return t.Format("2006-01-02")
+}
+
 func (s *Store) UpsertWatchlist(item WatchlistItem) (WatchlistItem, error) {
 	item.MediaID = strings.TrimSpace(item.MediaID)
 	item.Title = strings.TrimSpace(item.Title)
@@ -635,16 +703,47 @@ func (s *Store) UpsertWatchlist(item WatchlistItem) (WatchlistItem, error) {
 	default:
 		item.Status = "want"
 	}
+	if item.PersonalRating < 0 {
+		item.PersonalRating = 0
+	} else if item.PersonalRating > 5 {
+		item.PersonalRating = 5
+	}
+
+	item.WatchedAt = normalizeWatchedDate(item.WatchedAt)
+	if item.Status == "watched" && item.WatchedAt == "" {
+		var prevDate string
+		_ = s.readDB.QueryRow(`SELECT watched_at FROM watchlist WHERE source = ? AND media_id = ?`, item.Source, item.MediaID).Scan(&prevDate)
+		prevDate = normalizeWatchedDate(prevDate)
+		if prevDate != "" {
+			item.WatchedAt = prevDate
+		} else {
+			item.WatchedAt = time.Now().Format("2006-01-02")
+		}
+	}
+
 	item.PosterURL = StripImageProxyURL(item.PosterURL)
 	item.UpdatedAt = time.Now().Unix()
+	item.Genres = normalizeTags(item.Genres)
+	item.Regions = normalizeTags(item.Regions)
+
 	aliasesJSON, _ := json.Marshal(item.Aliases)
 	if len(item.Aliases) == 0 {
 		aliasesJSON = []byte("[]")
 	}
+	genresJSON, _ := json.Marshal(item.Genres)
+	if len(item.Genres) == 0 {
+		genresJSON = []byte("[]")
+	}
+	regionsJSON, _ := json.Marshal(item.Regions)
+	if len(item.Regions) == 0 {
+		regionsJSON = []byte("[]")
+	}
+
 	_, err := s.writeDB.Exec(`
-		INSERT INTO watchlist(media_id, source, media_type, title, original_title, aliases_json, year, rating, poster_url, subtitle, status, note, updated_at)
-		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO watchlist(media_id, source, media_type, title, original_title, aliases_json, year, rating, poster_url, subtitle, status, note, watched_at, personal_rating, genres_json, regions_json, updated_at)
+		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(source, media_id) DO UPDATE SET
+			media_type = CASE WHEN excluded.media_type != '' THEN excluded.media_type ELSE watchlist.media_type END,
 			title = excluded.title,
 			original_title = CASE WHEN excluded.original_title != '' THEN excluded.original_title ELSE watchlist.original_title END,
 			aliases_json = CASE WHEN excluded.aliases_json != '[]' THEN excluded.aliases_json ELSE watchlist.aliases_json END,
@@ -654,20 +753,29 @@ func (s *Store) UpsertWatchlist(item WatchlistItem) (WatchlistItem, error) {
 			subtitle = CASE WHEN excluded.subtitle != '' THEN excluded.subtitle ELSE watchlist.subtitle END,
 			status = excluded.status,
 			note = excluded.note,
+			watched_at = CASE WHEN excluded.watched_at != '' THEN excluded.watched_at ELSE watchlist.watched_at END,
+			personal_rating = excluded.personal_rating,
+			genres_json = CASE WHEN excluded.genres_json != '[]' THEN excluded.genres_json ELSE watchlist.genres_json END,
+			regions_json = CASE WHEN excluded.regions_json != '[]' THEN excluded.regions_json ELSE watchlist.regions_json END,
 			updated_at = excluded.updated_at
 	`, item.MediaID, item.Source, item.MediaType, item.Title, item.OriginalTitle, string(aliasesJSON),
-		item.Year, item.Rating, item.PosterURL, item.Subtitle, item.Status, item.Note, item.UpdatedAt)
+		item.Year, item.Rating, item.PosterURL, item.Subtitle, item.Status, item.Note,
+		item.WatchedAt, item.PersonalRating, string(genresJSON), string(regionsJSON), item.UpdatedAt)
 	return item, err
 }
 
 func (s *Store) ListWatchlist(status string) ([]WatchlistItem, error) {
-	query := `SELECT media_id, source, media_type, title, original_title, aliases_json, year, rating, poster_url, subtitle, status, note, updated_at FROM watchlist`
+	query := `SELECT media_id, source, media_type, title, original_title, aliases_json, year, rating, poster_url, subtitle, status, note, watched_at, personal_rating, genres_json, regions_json, updated_at FROM watchlist`
 	var args []any
 	if status != "" && status != "all" {
 		query += ` WHERE status = ?`
 		args = append(args, status)
 	}
-	query += ` ORDER BY updated_at DESC`
+	if status == "watched" {
+		query += ` ORDER BY CASE WHEN watched_at != '' THEN watched_at ELSE strftime('%Y-%m-%d', updated_at, 'unixepoch', 'localtime') END DESC, updated_at DESC`
+	} else {
+		query += ` ORDER BY updated_at DESC`
+	}
 	rows, err := s.readDB.Query(query, args...)
 	if err != nil {
 		return nil, err
@@ -676,10 +784,13 @@ func (s *Store) ListWatchlist(status string) ([]WatchlistItem, error) {
 	out := []WatchlistItem{}
 	for rows.Next() {
 		var it WatchlistItem
-		var aliasesRaw string
+		var aliasesRaw, genresRaw, regionsRaw string
 		if err := rows.Scan(&it.MediaID, &it.Source, &it.MediaType, &it.Title, &it.OriginalTitle, &aliasesRaw,
-			&it.Year, &it.Rating, &it.PosterURL, &it.Subtitle, &it.Status, &it.Note, &it.UpdatedAt); err == nil {
+			&it.Year, &it.Rating, &it.PosterURL, &it.Subtitle, &it.Status, &it.Note,
+			&it.WatchedAt, &it.PersonalRating, &genresRaw, &regionsRaw, &it.UpdatedAt); err == nil {
 			_ = json.Unmarshal([]byte(aliasesRaw), &it.Aliases)
+			_ = json.Unmarshal([]byte(genresRaw), &it.Genres)
+			_ = json.Unmarshal([]byte(regionsRaw), &it.Regions)
 			it.PosterURL = StripImageProxyURL(it.PosterURL)
 			out = append(out, it)
 		}
@@ -692,12 +803,13 @@ func (s *Store) GetWatchlistItem(source, mediaID string) (*WatchlistItem, error)
 		source = "douban"
 	}
 	var it WatchlistItem
-	var aliasesRaw string
+	var aliasesRaw, genresRaw, regionsRaw string
 	err := s.readDB.QueryRow(
-		`SELECT media_id, source, media_type, title, original_title, aliases_json, year, rating, poster_url, subtitle, status, note, updated_at
+		`SELECT media_id, source, media_type, title, original_title, aliases_json, year, rating, poster_url, subtitle, status, note, watched_at, personal_rating, genres_json, regions_json, updated_at
 		 FROM watchlist WHERE source = ? AND media_id = ?`, source, mediaID,
 	).Scan(&it.MediaID, &it.Source, &it.MediaType, &it.Title, &it.OriginalTitle, &aliasesRaw,
-		&it.Year, &it.Rating, &it.PosterURL, &it.Subtitle, &it.Status, &it.Note, &it.UpdatedAt)
+		&it.Year, &it.Rating, &it.PosterURL, &it.Subtitle, &it.Status, &it.Note,
+		&it.WatchedAt, &it.PersonalRating, &genresRaw, &regionsRaw, &it.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -705,6 +817,8 @@ func (s *Store) GetWatchlistItem(source, mediaID string) (*WatchlistItem, error)
 		return nil, err
 	}
 	_ = json.Unmarshal([]byte(aliasesRaw), &it.Aliases)
+	_ = json.Unmarshal([]byte(genresRaw), &it.Genres)
+	_ = json.Unmarshal([]byte(regionsRaw), &it.Regions)
 	it.PosterURL = StripImageProxyURL(it.PosterURL)
 	return &it, nil
 }
@@ -1094,17 +1208,41 @@ func (s *Store) ImportBackup(rawJSON []byte, replace bool) (map[string]int, erro
 		if it.UpdatedAt <= 0 {
 			it.UpdatedAt = now
 		}
+		watchedAt := normalizeWatchedDate(it.WatchedAt)
+		if it.Status == "watched" && watchedAt == "" {
+			watchedAt = time.Unix(it.UpdatedAt, 0).Format("2006-01-02")
+		}
+		pr := it.PersonalRating
+		if pr < 0 {
+			pr = 0
+		} else if pr > 5 {
+			pr = 5
+		}
 		aliasesJSON, _ := json.Marshal(it.Aliases)
 		if len(it.Aliases) == 0 {
 			aliasesJSON = []byte("[]")
 		}
+		genresJSON, _ := json.Marshal(normalizeTags(it.Genres))
+		if len(it.Genres) == 0 {
+			genresJSON = []byte("[]")
+		}
+		regionsJSON, _ := json.Marshal(normalizeTags(it.Regions))
+		if len(it.Regions) == 0 {
+			regionsJSON = []byte("[]")
+		}
 		if _, err := tx.Exec(`
-			INSERT INTO watchlist(media_id, source, media_type, title, original_title, aliases_json, year, rating, poster_url, subtitle, status, note, updated_at)
-			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			INSERT INTO watchlist(media_id, source, media_type, title, original_title, aliases_json, year, rating, poster_url, subtitle, status, note, watched_at, personal_rating, genres_json, regions_json, updated_at)
+			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(source, media_id) DO UPDATE SET
-				title=excluded.title, status=excluded.status, note=excluded.note, poster_url=excluded.poster_url, updated_at=excluded.updated_at
+				title=excluded.title, status=excluded.status, note=excluded.note, poster_url=excluded.poster_url,
+				watched_at=CASE WHEN excluded.watched_at != '' THEN excluded.watched_at ELSE watchlist.watched_at END,
+				personal_rating=excluded.personal_rating,
+				genres_json=CASE WHEN excluded.genres_json != '[]' THEN excluded.genres_json ELSE watchlist.genres_json END,
+				regions_json=CASE WHEN excluded.regions_json != '[]' THEN excluded.regions_json ELSE watchlist.regions_json END,
+				updated_at=excluded.updated_at
 		`, it.MediaID, it.Source, it.MediaType, it.Title, it.OriginalTitle, string(aliasesJSON),
-			it.Year, it.Rating, StripImageProxyURL(it.PosterURL), it.Subtitle, it.Status, it.Note, it.UpdatedAt); err == nil {
+			it.Year, it.Rating, StripImageProxyURL(it.PosterURL), it.Subtitle, it.Status, it.Note,
+			watchedAt, pr, string(genresJSON), string(regionsJSON), it.UpdatedAt); err == nil {
 			counts["watchlist"]++
 		}
 	}

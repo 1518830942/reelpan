@@ -95,19 +95,57 @@ type Resource struct {
 }
 
 type WatchlistItem struct {
-	MediaID       string   `json:"media_id"`
-	Source        string   `json:"source"`
-	MediaType     string   `json:"media_type"`
-	Title         string   `json:"title"`
-	OriginalTitle string   `json:"original_title,omitempty"`
-	Aliases       []string `json:"aliases,omitempty"`
-	Year          string   `json:"year"`
-	Rating        float64  `json:"rating"`
-	PosterURL     string   `json:"poster_url"`
-	Subtitle      string   `json:"subtitle"`
-	Status        string   `json:"status"` // want | watching | watched
-	Note          string   `json:"note"`
-	UpdatedAt     int64    `json:"updated_at"`
+	MediaID        string   `json:"media_id"`
+	Source         string   `json:"source"`
+	MediaType      string   `json:"media_type"`
+	Title          string   `json:"title"`
+	OriginalTitle  string   `json:"original_title,omitempty"`
+	Aliases        []string `json:"aliases,omitempty"`
+	Year           string   `json:"year"`
+	Rating         float64  `json:"rating"`
+	PosterURL      string   `json:"poster_url"`
+	Subtitle       string   `json:"subtitle"`
+	Status         string   `json:"status"` // want | watching | watched
+	Note           string   `json:"note"`
+	WatchedAt      string   `json:"watched_at,omitempty"`      // 观影日期 YYYY-MM-DD
+	PersonalRating float64  `json:"personal_rating,omitempty"` // 个人星级 0~5（0 为未评）
+	Genres         []string `json:"genres,omitempty"`
+	Regions        []string `json:"regions,omitempty"`
+	UpdatedAt      int64    `json:"updated_at"`
+}
+
+type MonthlyStat struct {
+	Month string `json:"month"` // YYYY-MM
+	Label string `json:"label"` // "1月" ~ "12月"
+	Count int    `json:"count"`
+}
+
+type BucketStat struct {
+	Name  string `json:"name"`
+	Count int    `json:"count"`
+}
+
+type WatchStats struct {
+	SelectedYear      string          `json:"selected_year"`
+	AvailableYears    []string        `json:"available_years"`
+	TotalWatched      int             `json:"total_watched"`
+	PeriodWatched     int             `json:"period_watched"`
+	ThisYearWatched   int             `json:"this_year_watched"`
+	ThisMonthWatched  int             `json:"this_month_watched"`
+	MovieWatched      int             `json:"movie_watched"`
+	TVWatched         int             `json:"tv_watched"`
+	WantCount         int             `json:"want_count"`
+	WatchingCount     int             `json:"watching_count"`
+	SavedCount        int             `json:"saved_count"`
+	WishCount         int             `json:"wish_count"`
+	AvgDoubanRating   float64         `json:"avg_douban_rating"`
+	AvgPersonalRating float64         `json:"avg_personal_rating"`
+	PersonalRatedCnt  int             `json:"personal_rated_count"`
+	MonthlyCounts     []MonthlyStat   `json:"monthly_counts"`
+	TopGenres         []BucketStat    `json:"top_genres"`
+	TopRegions        []BucketStat    `json:"top_regions"`
+	ReleaseDecades    []BucketStat    `json:"release_decades"`
+	Timeline          []WatchlistItem `json:"timeline"`
 }
 
 type SavedResource struct {

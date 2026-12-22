@@ -161,6 +161,8 @@ func (s *Service) GetDetail(ctx context.Context, source, mediaType, id string) (
 		}
 		if wl != nil {
 			out.WatchStatus = wl.Status
+			out.WatchedAt = wl.WatchedAt
+			out.PersonalRating = wl.PersonalRating
 			out.WatchNote = wl.Note
 		}
 	}
