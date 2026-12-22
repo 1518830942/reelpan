@@ -99,10 +99,67 @@ var (
 	ErrUnsupportedCategory = errors.New("不支持的影视榜单分类")
 )
 
-var movieRegionTags = []string{"全部", "华语", "欧美", "韩国", "日本"}
+var (
+	movieRegionTags = []string{"全部", "华语", "欧美", "韩国", "日本"}
+	periodRankTags  = []string{"周榜", "月榜", "半年榜", "年榜", "2025年度", "2024年度"}
+	movieGenreTags  = []string{
+		"科幻", "悬疑", "喜剧", "动作", "犯罪", "剧情", "爱情", "动画", "惊悚",
+		"恐怖", "奇幻", "冒险", "战争", "历史", "传记", "灾难", "武侠", "纪录片",
+	}
+	tvGenreTags = []string{
+		"悬疑", "犯罪", "喜剧", "剧情", "爱情", "科幻", "古装",
+		"家庭", "历史", "奇幻", "动作", "惊悚", "战争", "动画",
+	}
+)
 
-// defaultCatalog 完整覆盖原站 6 大豆瓣榜单 + 5 大高价值特色扩展榜（共 11 个）。
+var legacyWeeklyCategory = CatalogCategory{
+	ID:              "movie_weekly",
+	Name:            "一周口碑电影榜",
+	Group:           "rank",
+	Source:          "douban",
+	Tags:            []string{"全部"},
+	DefaultTag:      "全部",
+	SupportsFilters: false,
+}
+
+// defaultCatalog 完整覆盖周期榜（周/月/半年/年）、电影与剧集官方类型 Top 榜、原站 6 大豆瓣分类及特色扩展榜（共 14 个）。
 var defaultCatalog = []CatalogCategory{
+	{
+		ID:              "movie_period_rank",
+		Name:            "电影周期榜",
+		Group:           "rank",
+		Source:          "douban",
+		Tags:            periodRankTags,
+		DefaultTag:      "周榜",
+		SupportsFilters: false,
+	},
+	{
+		ID:              "tv_period_rank",
+		Name:            "剧集周期榜",
+		Group:           "rank",
+		Source:          "douban",
+		Tags:            periodRankTags,
+		DefaultTag:      "周榜",
+		SupportsFilters: false,
+	},
+	{
+		ID:              "movie_genre_rank",
+		Name:            "电影类型榜",
+		Group:           "rank",
+		Source:          "douban",
+		Tags:            movieGenreTags,
+		DefaultTag:      "科幻",
+		SupportsFilters: false,
+	},
+	{
+		ID:              "tv_genre_rank",
+		Name:            "剧集类型榜",
+		Group:           "rank",
+		Source:          "douban",
+		Tags:            tvGenreTags,
+		DefaultTag:      "悬疑",
+		SupportsFilters: false,
+	},
 	{
 		ID:              "movie_hot",
 		Name:            "热门电影",
@@ -111,6 +168,42 @@ var defaultCatalog = []CatalogCategory{
 		Tags:            movieRegionTags,
 		DefaultTag:      "全部",
 		SupportsFilters: true,
+	},
+	{
+		ID:              "tv_drama",
+		Name:            "热门剧集",
+		Group:           "tv",
+		Source:          "douban",
+		Tags:            []string{"综合", "国产剧", "欧美剧", "日剧", "韩剧", "动画", "纪录片"},
+		DefaultTag:      "综合",
+		SupportsFilters: true,
+	},
+	{
+		ID:              "movie_top250",
+		Name:            "豆瓣 Top250",
+		Group:           "rank",
+		Source:          "douban",
+		Tags:            []string{"全部"},
+		DefaultTag:      "全部",
+		SupportsFilters: false,
+	},
+	{
+		ID:              "movie_showing",
+		Name:            "院线正在热映",
+		Group:           "movie",
+		Source:          "douban",
+		Tags:            []string{"全部"},
+		DefaultTag:      "全部",
+		SupportsFilters: false,
+	},
+	{
+		ID:              "maoyan_boxoffice",
+		Name:            "猫眼实时票房榜",
+		Group:           "rank",
+		Source:          "maoyan",
+		Tags:            []string{"全部"},
+		DefaultTag:      "全部",
+		SupportsFilters: false,
 	},
 	{
 		ID:              "movie_latest",
@@ -140,17 +233,8 @@ var defaultCatalog = []CatalogCategory{
 		SupportsFilters: true,
 	},
 	{
-		ID:              "tv_drama",
-		Name:            "最近热门剧集",
-		Group:           "tv",
-		Source:          "douban",
-		Tags:            []string{"综合", "国产剧", "欧美剧", "日剧", "韩剧", "动画", "纪录片"},
-		DefaultTag:      "综合",
-		SupportsFilters: true,
-	},
-	{
 		ID:              "tv_variety",
-		Name:            "最近热门综艺",
+		Name:            "热门综艺",
 		Group:           "tv",
 		Source:          "douban",
 		Tags:            []string{"综合", "国内", "国外"},
@@ -158,45 +242,9 @@ var defaultCatalog = []CatalogCategory{
 		SupportsFilters: true,
 	},
 	{
-		ID:              "movie_showing",
-		Name:            "院线正在热映",
-		Group:           "special",
-		Source:          "douban",
-		Tags:            []string{"全部"},
-		DefaultTag:      "全部",
-		SupportsFilters: false,
-	},
-	{
-		ID:              "movie_top250",
-		Name:            "豆瓣 Top250",
-		Group:           "special",
-		Source:          "douban",
-		Tags:            []string{"全部"},
-		DefaultTag:      "全部",
-		SupportsFilters: false,
-	},
-	{
-		ID:              "movie_weekly",
-		Name:            "一周口碑电影榜",
-		Group:           "special",
-		Source:          "douban",
-		Tags:            []string{"全部"},
-		DefaultTag:      "全部",
-		SupportsFilters: false,
-	},
-	{
-		ID:              "maoyan_boxoffice",
-		Name:            "猫眼实时票房榜",
-		Group:           "special",
-		Source:          "maoyan",
-		Tags:            []string{"全部"},
-		DefaultTag:      "全部",
-		SupportsFilters: false,
-	},
-	{
 		ID:              "bangumi_calendar",
 		Name:            "每日新番表",
-		Group:           "special",
+		Group:           "tv",
 		Source:          "bangumi",
 		Tags:            []string{"全部", "周一", "周二", "周三", "周四", "周五", "周六", "周日"},
 		DefaultTag:      "全部",

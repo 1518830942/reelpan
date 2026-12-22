@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/1518830942/reelpan/internal/netrouter"
 	"github.com/1518830942/reelpan/internal/store"
@@ -42,21 +43,24 @@ func newTestStore(t *testing.T) *store.Store {
 	return st
 }
 
-func TestCatalog11Categories(t *testing.T) {
+func TestCatalog14Categories(t *testing.T) {
 	svc := NewService(newTestStore(t), netrouter.NewRouter(""))
 	cats := svc.Catalog()
 
 	wantIDs := []string{
+		"movie_period_rank",
+		"tv_period_rank",
+		"movie_genre_rank",
+		"tv_genre_rank",
 		"movie_hot",
+		"tv_drama",
+		"movie_top250",
+		"movie_showing",
+		"maoyan_boxoffice",
 		"movie_latest",
 		"movie_top",
 		"movie_underrated",
-		"tv_drama",
 		"tv_variety",
-		"movie_showing",
-		"movie_top250",
-		"movie_weekly",
-		"maoyan_boxoffice",
 		"bangumi_calendar",
 	}
 	if len(cats) != len(wantIDs) {
@@ -921,5 +925,181 @@ func TestNetworkTrending_PureNetworkIgnoresLocalHistory(t *testing.T) {
 				t.Fatalf("local history/watchlist leaked into pure network trending: %+v", item)
 			}
 		}
+	}
+}
+
+func TestPeriodAndGenreRankings_AllHorizonsAndFallback(t *testing.T) {
+	svc := NewService(newTestStore(t), netrouter.NewRouter(""))
+	svc.nowFunc = func() time.Time {
+		return time.Date(2026, 12, 22, 12, 0, 0, 0, time.Local)
+	}
+
+	var failChart atomic.Bool
+	svc.directDoer = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch {
+		case strings.Contains(req.URL.Path, "/j/chart/top_list"):
+			if failChart.Load() {
+				return jsonHTTPResp(http.StatusServiceUnavailable, `unavailable`), nil
+			}
+			return jsonHTTPResp(http.StatusOK, `[
+				{
+					"id": "3541415",
+					"title": "盗梦空间",
+					"cover_url": "https://img9.doubanio.com/view/photo/s_ratio_poster/public/p513344864.jpg",
+					"actors": ["莱昂纳多·迪卡普里奥", "约瑟夫·高登-莱维特"],
+					"release_date": "2010-09-01",
+					"regions": ["美国", "英国"],
+					"types": ["剧情", "科幻", "悬疑"],
+					"score": "9.4",
+					"vote_count": 2375000,
+					"rank": 1
+				}
+			]`), nil
+
+		case strings.Contains(req.URL.Path, "/subject_collection/movie_weekly_best/items"):
+			return jsonHTTPResp(http.StatusOK, `{
+				"start": 0, "count": 20, "total": 1,
+				"subject_collection_items": [
+					{"id": "w1", "title": "周榜头名佳作", "year": "2026", "release_date": "12.15", "rating": {"value": 8.6, "count": 25000}, "card_subtitle": "2026 / 法国 / 剧情"}
+				]
+			}`), nil
+
+		case strings.Contains(req.URL.Path, "/subject_collection/movie_showing/items"),
+			strings.Contains(req.URL.Path, "/subject_collection/movie_hot_gaia/items"),
+			strings.Contains(req.URL.Path, "/subject_collection/movie_latest/items"):
+			// 同时包含近 30 天（12.10，共 13 条满足月榜阈值）、近半年（08.15）与上一年（2025-05.01）样本，严格检验月榜与半年榜窗口边界
+			return jsonHTTPResp(http.StatusOK, `{
+				"start": 0, "count": 50, "total": 15,
+				"subject_collection_items": [
+					{"id": "m01", "title": "十二月热映大片A", "year": "2026", "release_date": "12.10", "rating": {"value": 8.5, "count": 60000}, "card_subtitle": "2026 / 西班牙 / 悬疑"},
+					{"id": "m02", "title": "十二月热映新片B", "year": "2026", "release_date": "12.04", "rating": {"value": 8.4, "count": 70000}, "card_subtitle": "2026 / 法国 / 历史"},
+					{"id": "m03", "title": "十二月口碑片03", "year": "2026", "release_date": "12.01", "rating": {"value": 8.1, "count": 9000}},
+					{"id": "m04", "title": "十一月末佳片04", "year": "2026", "release_date": "11.28", "rating": {"value": 7.9, "count": 8000}},
+					{"id": "m05", "title": "十一月末佳片05", "year": "2026", "release_date": "11.26", "rating": {"value": 7.8, "count": 7500}},
+					{"id": "m06", "title": "十一月末佳片06", "year": "2026", "release_date": "11.25", "rating": {"value": 7.7, "count": 7000}},
+					{"id": "m07", "title": "十一月末佳片07", "year": "2026", "release_date": "11.24", "rating": {"value": 7.6, "count": 6500}},
+					{"id": "m08", "title": "十一月末佳片08", "year": "2026", "release_date": "11.23", "rating": {"value": 7.5, "count": 6000}},
+					{"id": "m09", "title": "十一月末佳片09", "year": "2026", "release_date": "11.22", "rating": {"value": 7.4, "count": 5500}},
+					{"id": "m10", "title": "十一月末佳片10", "year": "2026", "release_date": "11.21", "rating": {"value": 7.3, "count": 5000}},
+					{"id": "m11", "title": "十一月末佳片11", "year": "2026", "release_date": "11.20", "rating": {"value": 7.2, "count": 4500}},
+					{"id": "m12", "title": "十一月末佳片12", "year": "2026", "release_date": "11.19", "rating": {"value": 7.1, "count": 4000}},
+					{"id": "h01", "title": "八月暑期档巨制", "year": "2026", "release_date": "08.11", "rating": {"value": 8.8, "count": 900000}, "card_subtitle": "2026 / 中国大陆 / 剧情"},
+					{"id": "old25", "title": "去年春季老片", "year": "2025", "release_date": "04.10", "rating": {"value": 9.1, "count": 500000}}
+				]
+			}`), nil
+
+		case strings.Contains(req.URL.Path, "/subject_collection/tv_chinese_best_weekly/items"),
+			strings.Contains(req.URL.Path, "/subject_collection/tv_global_best_weekly/items"):
+			return jsonHTTPResp(http.StatusOK, `{
+				"start": 0, "count": 20, "total": 1,
+				"subject_collection_items": [
+					{"id": "tvw1", "title": "口碑剧集周榜冠军", "year": "2026", "rating": {"value": 9.2, "count": 15000}}
+				]
+			}`), nil
+
+		case strings.Contains(req.URL.Path, "/year_ranks"):
+			return jsonHTTPResp(http.StatusOK, `{
+				"groups": [
+					{
+						"title": "2025年度榜单",
+						"selected_collections": [
+							{"id": "EC2025BEST", "name": "豆瓣2025评分最高电影"},
+							{"id": "EC2025ACTOR", "name": "2025年度最受关注影人"}
+						]
+					}
+				]
+			}`), nil
+
+		case strings.Contains(req.URL.Path, "/subject_collection/EC2025BEST/items"):
+			return jsonHTTPResp(http.StatusOK, `{
+				"start": 0, "count": 20, "total": 1,
+				"subject_collection_items": [
+					{"id": "y2025_1", "title": "2025官方年度最佳", "year": "2025", "rating": {"value": 8.9, "count": 180000}}
+				]
+			}`), nil
+
+		case strings.Contains(req.URL.Path, "/recommend"):
+			return jsonHTTPResp(http.StatusOK, `{
+				"start": 0, "count": 50, "total": 2,
+				"items": [
+					{"id": "rec_high", "title": "高口碑大众经典", "type": "tv", "year": "2026", "rating": {"value": 9.4, "count": 320000}, "card_subtitle": "2026 / 中国大陆 / 悬疑"},
+					{"id": "rec_tiny", "title": "极少人数冷僻条目", "type": "tv", "year": "2026", "rating": {"value": 9.5, "count": 25}, "card_subtitle": "2026 / 其他 / 悬疑"}
+				]
+			}`), nil
+		}
+		return jsonHTTPResp(http.StatusOK, `{"start":0,"count":0,"total":0,"subject_collection_items":[]}`), nil
+	})
+
+	ctx := context.Background()
+
+	// 1. 豆瓣官方电影分类 Top 榜 (/j/chart/top_list) + s_ratio_poster 高清升级 + 回退保护
+	scifiPage, err := svc.Discover(ctx, DiscoverParams{Main: "movie_genre_rank", Tag: "科幻", Limit: 10})
+	if err != nil || len(scifiPage.Items) != 1 || scifiPage.Items[0].Badge != "TOP 1" {
+		t.Fatalf("movie_genre_rank 科幻 failed: err=%v items=%+v", err, scifiPage.Items)
+	}
+	if !strings.Contains(scifiPage.Items[0].PosterURL, "/m_ratio_poster/") {
+		t.Errorf("expected s_ratio_poster upgraded to m_ratio_poster, got %q", scifiPage.Items[0].PosterURL)
+	}
+
+	failChart.Store(true)
+	fbPage, err := svc.Discover(ctx, DiscoverParams{Main: "movie_genre_rank", Tag: "悬疑", Limit: 10, Refresh: true})
+	if err != nil || len(fbPage.Items) == 0 || fbPage.Items[0].Badge != "TOP 1" {
+		t.Fatalf("movie_genre_rank fallback failed: err=%v items=%+v", err, fbPage.Items)
+	}
+
+	// 2. 剧集分类排行榜：综合评分与人数对数加权，32 万人评 9.4 分必须排在 25 人评 9.5 分之前
+	tvGenre, err := svc.Discover(ctx, DiscoverParams{Main: "tv_genre_rank", Tag: "悬疑", Limit: 10})
+	if err != nil || len(tvGenre.Items) < 2 {
+		t.Fatalf("tv_genre_rank failed: err=%v items=%+v", err, tvGenre.Items)
+	}
+	if tvGenre.Items[0].ID != "rec_high" || tvGenre.Items[0].Badge != "TOP 1" {
+		t.Errorf("expected high-vote classic ranked TOP 1 over 25-vote item, got %+v", tvGenre.Items)
+	}
+
+	// 3. 电影周期榜：周榜、月榜（严格近35天不含8月与去年）、半年榜（包含8月暑期巨制且排 TOP 1，不含去年春季）、年榜、2025年度官方榜
+	mWeek, err := svc.Discover(ctx, DiscoverParams{Main: "movie_period_rank", Tag: "周榜", Limit: 10})
+	if err != nil || len(mWeek.Items) == 0 || mWeek.Items[0].ID != "w1" || mWeek.Items[0].Badge != "TOP 1" {
+		t.Fatalf("movie_period_rank 周榜 failed: err=%v items=%+v", err, mWeek.Items)
+	}
+
+	mMonth, err := svc.Discover(ctx, DiscoverParams{Main: "movie_period_rank", Tag: "月榜", Limit: 20})
+	if err != nil || len(mMonth.Items) != 12 {
+		t.Fatalf("movie_period_rank 月榜 expected 12 within-35d items, got err=%v len=%d", err, len(mMonth.Items))
+	}
+	for _, it := range mMonth.Items {
+		if it.ID == "h01" || it.ID == "old25" {
+			t.Errorf("movie_period_rank 月榜 leaked >35d item: %+v", it)
+		}
+	}
+
+	mHalf, err := svc.Discover(ctx, DiscoverParams{Main: "movie_period_rank", Tag: "半年榜", Limit: 20})
+	if err != nil || len(mHalf.Items) != 13 || mHalf.Items[0].ID != "h01" || mHalf.Items[0].Badge != "TOP 1" {
+		t.Fatalf("movie_period_rank 半年榜 expected h01 at TOP 1 (total 13), got err=%v items=%+v", err, mHalf.Items)
+	}
+
+	mYear, err := svc.Discover(ctx, DiscoverParams{Main: "movie_period_rank", Tag: "年榜", Limit: 10})
+	if err != nil || len(mYear.Items) == 0 {
+		t.Fatalf("movie_period_rank 年榜 failed: err=%v", err)
+	}
+
+	m2025, err := svc.Discover(ctx, DiscoverParams{Main: "movie_period_rank", Tag: "2025年度", Limit: 10})
+	if err != nil || len(m2025.Items) != 1 || m2025.Items[0].ID != "y2025_1" {
+		t.Fatalf("movie_period_rank 2025年度 official year_ranks failed: err=%v items=%+v", err, m2025.Items)
+	}
+
+	// 4. 剧集周期榜全部周期与越界分页钳位 + 旧版 movie_weekly 向下兼容
+	for _, tag := range []string{"周榜", "月榜", "半年榜", "年榜", "2025年度"} {
+		tp, err := svc.Discover(ctx, DiscoverParams{Main: "tv_period_rank", Tag: tag, Limit: 10})
+		if err != nil || len(tp.Items) == 0 {
+			t.Fatalf("tv_period_rank(%s) failed: err=%v", tag, err)
+		}
+	}
+	oob, err := svc.Discover(ctx, DiscoverParams{Main: "tv_period_rank", Tag: "周榜", Start: 9999, Limit: 10})
+	if err != nil || len(oob.Items) != 0 || oob.HasMore {
+		t.Errorf("expected OOB clamp on ranked pool, got err=%v page=%+v", err, oob)
+	}
+	legacyWeekly, err := svc.Discover(ctx, DiscoverParams{Main: "movie_weekly", Limit: 5})
+	if err != nil || len(legacyWeekly.Items) == 0 {
+		t.Errorf("expected legacy movie_weekly backward compatibility, got err=%v", err)
 	}
 }

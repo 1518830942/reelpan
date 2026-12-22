@@ -48,17 +48,19 @@ type doubanCollectionResp struct {
 }
 
 type doubanCollectionItem struct {
-	ID           string          `json:"id"`
-	Title        string          `json:"title"`
-	Type         string          `json:"type"`
-	Subtype      string          `json:"subtype"`
-	Year         string          `json:"year"`
-	Info         string          `json:"info"`
-	CardSubtitle string          `json:"card_subtitle"`
-	RankValue    int             `json:"rank_value"`
-	Rating       doubanRatingObj `json:"rating"`
-	CoverURL     string          `json:"cover_url"`
-	Cover        struct {
+	ID            string          `json:"id"`
+	Title         string          `json:"title"`
+	OriginalTitle string          `json:"original_title"`
+	Type          string          `json:"type"`
+	Subtype       string          `json:"subtype"`
+	Year          string          `json:"year"`
+	ReleaseDate   string          `json:"release_date"`
+	Info          string          `json:"info"`
+	CardSubtitle  string          `json:"card_subtitle"`
+	RankValue     int             `json:"rank_value"`
+	Rating        doubanRatingObj `json:"rating"`
+	CoverURL      string          `json:"cover_url"`
+	Cover         struct {
 		URL string `json:"url"`
 	} `json:"cover"`
 	Pic struct {
@@ -189,6 +191,14 @@ func (s *Service) discoverDouban(ctx context.Context, p DiscoverParams, tag stri
 	var fetcher doubanBatchFetcher
 
 	switch p.Main {
+	case "movie_period_rank":
+		return s.discoverMoviePeriodRank(ctx, p, tag)
+	case "tv_period_rank":
+		return s.discoverTVPeriodRank(ctx, p, tag)
+	case "movie_genre_rank":
+		return s.discoverMovieGenreRank(ctx, p, tag)
+	case "tv_genre_rank":
+		return s.discoverTVGenreRank(ctx, p, tag)
 	case "movie_showing":
 		fetcher = s.makeCollectionFetcher(ctx, "movie_showing", "movie", false, p.Refresh)
 	case "movie_top250":
@@ -413,18 +423,19 @@ func (s *Service) makeCollectionFetcher(ctx context.Context, collectionID, defau
 			slots = append(slots, doubanStreamSlot{
 				valid: true,
 				card: MediaCard{
-					ID:          id,
-					Source:      "douban",
-					MediaType:   mt,
-					Title:       title,
-					Year:        year,
-					Rating:      it.Rating.Value,
-					RatingCount: it.Rating.Count,
-					PosterURL:   poster,
-					Subtitle:    subtitle,
-					Genres:      genres,
-					Regions:     regions,
-					Badge:       badge,
+					ID:            id,
+					Source:        "douban",
+					MediaType:     mt,
+					Title:         title,
+					OriginalTitle: strings.TrimSpace(it.OriginalTitle),
+					Year:          year,
+					Rating:        it.Rating.Value,
+					RatingCount:   it.Rating.Count,
+					PosterURL:     poster,
+					Subtitle:      subtitle,
+					Genres:        genres,
+					Regions:       regions,
+					Badge:         badge,
 				},
 			})
 		}

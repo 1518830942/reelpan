@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeftRight,
   BookmarkCheck,
   Loader2,
   RefreshCw,
@@ -88,8 +89,13 @@ export default function DiscoveryPage() {
     };
   }, []);
 
-  // 从 URL 读取当前筛选状态（与 URL 双向同步，刷新不丢）
-  const activeMain = searchParams.get('main') || categories[0]?.id || 'movie_hot';
+  // 从 URL 读取当前筛选状态（与 URL 双向同步，刷新不丢；旧版 movie_weekly 自动平滑升级到电影周期榜·周榜）
+  const rawMainParam = searchParams.get('main') || '';
+  const activeMain =
+    rawMainParam === 'movie_weekly' &&
+    categories.some((c) => c.id === 'movie_period_rank')
+      ? 'movie_period_rank'
+      : rawMainParam || categories[0]?.id || 'movie_period_rank';
   const activeCategory = useMemo(
     () =>
       categories.find((c) => c.id === activeMain) ||
@@ -98,11 +104,38 @@ export default function DiscoveryPage() {
     [categories, activeMain]
   );
 
+  const mainTabListRef = useRef<HTMLDivElement | null>(null);
+  const subTagListRef = useRef<HTMLDivElement | null>(null);
+
   const rawTag = searchParams.get('tag') || '';
-  const activeTag =
-    rawTag ||
-    activeCategory.default_tag ||
-    (activeCategory.tags[0] ? activeCategory.tags[0].id : '');
+  const activeTag = useMemo(() => {
+    if (rawTag && activeCategory.tags.some((t) => t.id === rawTag)) {
+      return rawTag;
+    }
+    return (
+      activeCategory.default_tag ||
+      (activeCategory.tags[0] ? activeCategory.tags[0].id : '')
+    );
+  }, [rawTag, activeCategory]);
+
+  // 手机端横向滚动栏自动将当前激活的榜单/子标签滚入视野中央
+  useEffect(() => {
+    const activeTabEl = mainTabListRef.current?.querySelector(
+      '[aria-selected="true"]'
+    ) as HTMLElement | null;
+    if (activeTabEl && typeof activeTabEl.scrollIntoView === 'function') {
+      activeTabEl.scrollIntoView({ block: 'nearest', inline: 'center' });
+    }
+  }, [activeCategory.id]);
+
+  useEffect(() => {
+    const activeSubEl = subTagListRef.current?.querySelector(
+      '[aria-pressed="true"]'
+    ) as HTMLElement | null;
+    if (activeSubEl && typeof activeSubEl.scrollIntoView === 'function') {
+      activeSubEl.scrollIntoView({ block: 'nearest', inline: 'center' });
+    }
+  }, [activeCategory.id, activeTag]);
   const activeGenre = searchParams.get('genre') || '全部';
   const activeRegion = searchParams.get('region') || '全部';
   const activeYear = searchParams.get('year') || '全部';
@@ -273,6 +306,41 @@ export default function DiscoveryPage() {
     ? activeCategory.sorts
     : DEFAULT_SORTS;
 
+  // 电影 ⇄ 剧集同维度榜单快捷互切（例如「电影半年榜 ⇄ 剧集半年榜」「电影悬疑榜 ⇄ 剧集悬疑榜」）
+  const peerRankSwitch = useMemo(() => {
+    let targetId = '';
+    let buttonText = '';
+    if (activeCategory.id === 'movie_period_rank') {
+      targetId = 'tv_period_rank';
+      buttonText = `切到剧集 · ${activeTag}`;
+    } else if (activeCategory.id === 'tv_period_rank') {
+      targetId = 'movie_period_rank';
+      buttonText = `切到电影 · ${activeTag}`;
+    } else if (activeCategory.id === 'movie_genre_rank') {
+      targetId = 'tv_genre_rank';
+      buttonText = '切到剧集类型榜';
+    } else if (activeCategory.id === 'tv_genre_rank') {
+      targetId = 'movie_genre_rank';
+      buttonText = '切到电影类型榜';
+    }
+    if (!targetId) return null;
+    const peerCat = categories.find((c) => c.id === targetId);
+    if (!peerCat) return null;
+    const keepTag = peerCat.tags.some((t) => t.id === activeTag)
+      ? activeTag
+      : peerCat.default_tag || peerCat.tags[0]?.id || null;
+    return { targetId, keepTag, buttonText };
+  }, [activeCategory.id, activeTag, categories]);
+
+  const subTagPrefix =
+    activeCategory.id === 'movie_period_rank' ||
+    activeCategory.id === 'tv_period_rank'
+      ? '周期：'
+      : activeCategory.id === 'movie_genre_rank' ||
+          activeCategory.id === 'tv_genre_rank'
+        ? '类型：'
+        : '分类：';
+
   return (
     <div className="mx-auto max-w-7xl space-y-5 px-3.5 py-6 sm:px-6">
       {/* 标题栏 */}
@@ -282,11 +350,11 @@ export default function DiscoveryPage() {
             片库发现
           </h1>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            11 大影视排行与新番日历 · 点卡片查看站内详情与别名，点左上角放大镜一键搜盘
+            周期榜（周/月/半年/年）、豆瓣分类 Top 排行与新番日历 · 点卡片看详情，点左上角放大镜一键搜盘
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-800 dark:bg-[#141821] dark:text-slate-300">
             <input
               type="checkbox"
@@ -314,12 +382,13 @@ export default function DiscoveryPage() {
         </div>
       </div>
 
-      {/* 11 大主榜单切换面板 */}
-      <div className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-sm space-y-3 dark:border-slate-800 dark:bg-[#141821]">
+      {/* 14 大主榜单切换面板（手机端单行顺滑横滑不堆叠，桌面端自动折行全览） */}
+      <div className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-sm space-y-2.5 dark:border-slate-800 dark:bg-[#141821]">
         <div
+          ref={mainTabListRef}
           role="tablist"
           aria-label="发现主榜单"
-          className="flex flex-wrap gap-1.5"
+          className="no-scrollbar -mx-1 flex flex-nowrap gap-1.5 overflow-x-auto px-1 pb-0.5 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0"
         >
           {categories.map((cat) => {
             const active = cat.id === activeCategory.id;
@@ -339,7 +408,7 @@ export default function DiscoveryPage() {
                     true
                   )
                 }
-                className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-all sm:text-sm ${
+                className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all sm:text-sm ${
                   active
                     ? 'bg-brand-600 text-white shadow-sm'
                     : 'bg-slate-100/80 text-slate-700 hover:bg-slate-200/70 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:bg-slate-700/80'
@@ -351,28 +420,58 @@ export default function DiscoveryPage() {
           })}
         </div>
 
-        {/* 子标签切换 */}
-        {activeCategory.tags.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5 dark:border-slate-800/80">
-            <span className="mr-1 text-xs font-medium text-slate-400">分类：</span>
-            {activeCategory.tags.map((sub) => {
-              const selected = sub.id === activeTag;
-              return (
-                <button
-                  key={sub.id}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => updateParams({ tag: sub.id })}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
-                    selected
-                      ? 'bg-brand-50 text-brand-700 ring-1 ring-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300'
-                      : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  {sub.label}
-                </button>
-              );
-            })}
+        {/* 子标签切换（周期：周/月/半年/年；类型：科幻/悬疑/喜剧…；或地区分类） */}
+        {activeCategory.tags.length > 1 || peerRankSwitch ? (
+          <div className="flex flex-col gap-2 border-t border-slate-100 pt-2.5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800/80">
+            {activeCategory.tags.length > 0 ? (
+              <div
+                ref={subTagListRef}
+                className="no-scrollbar -mx-1 flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto px-1 pb-0.5 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0"
+              >
+                <span className="mr-0.5 shrink-0 text-xs font-medium text-slate-400">
+                  {subTagPrefix}
+                </span>
+                {activeCategory.tags.map((sub) => {
+                  const selected = sub.id === activeTag;
+                  return (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => updateParams({ tag: sub.id })}
+                      className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+                        selected
+                          ? 'bg-brand-50 text-brand-700 ring-1 ring-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300'
+                          : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {sub.label}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+
+            {peerRankSwitch ? (
+              <button
+                type="button"
+                onClick={() =>
+                  updateParams(
+                    {
+                      main: peerRankSwitch.targetId,
+                      tag: peerRankSwitch.keepTag,
+                      hide_unrated:
+                        hideUnratedParam !== null ? hideUnratedParam : null,
+                    },
+                    true
+                  )
+                }
+                className="inline-flex shrink-0 self-start items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 transition-colors hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 sm:self-auto dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-brand-500/40 dark:hover:text-brand-300"
+              >
+                <ArrowLeftRight className="h-3 w-3" />
+                <span>{peerRankSwitch.buttonText}</span>
+              </button>
+            ) : null}
           </div>
         ) : null}
 
@@ -535,7 +634,15 @@ export default function DiscoveryPage() {
                       />
 
                       {item.badge ? (
-                        <span className="absolute right-1.5 top-1.5 max-w-[68%] truncate rounded-md bg-slate-950/80 px-1.5 py-0.5 text-[11px] font-semibold text-amber-300 backdrop-blur-sm">
+                        <span
+                          className={`absolute right-1.5 top-1.5 max-w-[68%] truncate rounded-md px-1.5 py-0.5 text-[11px] backdrop-blur-sm ${
+                            item.badge === 'TOP 1' ||
+                            item.badge === 'TOP 2' ||
+                            item.badge === 'TOP 3'
+                              ? 'bg-amber-400 font-extrabold text-slate-950 shadow-sm ring-1 ring-amber-200/70'
+                              : 'bg-slate-950/80 font-semibold text-amber-300'
+                          }`}
+                        >
                           {item.badge}
                         </span>
                       ) : watchedInfo ? (

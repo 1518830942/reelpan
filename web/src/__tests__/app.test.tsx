@@ -854,6 +854,16 @@ describe('影盘 ReelPan 双端前端红线与核心交互单元测试', () => {
     expect(screen.getByText('8.6')).toBeInTheDocument();
     expect(hotUrls.some((u) => u.includes('window=popular'))).toBe(true);
 
+    // 验证首页包含周期榜（周/月/半年/年）与豆瓣类型 Top 排行快捷入口
+    expect(screen.getByRole('link', { name: '电影半年榜' })).toHaveAttribute(
+      'href',
+      '/discovery?main=movie_period_rank&tag=%E5%8D%8A%E5%B9%B4%E6%A6%9C'
+    );
+    expect(screen.getByRole('link', { name: '科幻片 Top' })).toHaveAttribute(
+      'href',
+      '/discovery?main=movie_genre_rank&tag=%E7%A7%91%E5%B9%BB'
+    );
+
     const underratedLink = await screen.findByRole('link', {
       name: /冷门佳片/,
     });

@@ -40,6 +40,7 @@ type Service struct {
 	maoyanBase        string
 	bangumiBase       string
 	pinyinSuggestBase string
+	nowFunc           func() time.Time
 
 	flights mediaFlightGroup
 }
@@ -58,6 +59,7 @@ func NewService(st *store.Store, router *netrouter.Router) *Service {
 		maoyanBase:        "https://m.maoyan.com",
 		bangumiBase:       "https://api.bgm.tv",
 		pinyinSuggestBase: "https://s.search.bilibili.com",
+		nowFunc:           time.Now,
 	}
 }
 
@@ -707,6 +709,9 @@ func findCategory(id string) (CatalogCategory, bool) {
 		if c.ID == id {
 			return c, true
 		}
+	}
+	if id == legacyWeeklyCategory.ID {
+		return legacyWeeklyCategory, true
 	}
 	return CatalogCategory{}, false
 }

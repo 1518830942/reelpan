@@ -7,6 +7,7 @@ import {
   Search,
   Sparkles,
   Star,
+  Trophy,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { getHotSearches, getWatchlist } from '../api';
@@ -14,7 +15,11 @@ import { MediaDrawer, type MediaDrawerTarget } from '../components/MediaDrawer';
 import { PosterImage } from '../components/PosterImage';
 import { SearchBox } from '../components/SearchBox';
 import type { HotKeywordItem, WatchlistItem } from '../types';
-import { CLASSIC_DOUBAN_SHORTCUTS } from '../utils/catalogFallback';
+import {
+  CLASSIC_DOUBAN_SHORTCUTS,
+  GENRE_RANK_SHORTCUTS,
+  PERIOD_RANK_SHORTCUTS,
+} from '../utils/catalogFallback';
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   want: {
@@ -210,6 +215,61 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* 周期口碑榜（周/月/半年/年）与豆瓣分类 Top 排行直达 */}
+      <section
+        aria-labelledby="home-ranks-heading"
+        className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm sm:p-5 space-y-3.5 dark:border-slate-800 dark:bg-[#141821]"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2
+            id="home-ranks-heading"
+            className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-100"
+          >
+            <Trophy className="h-4 w-4 text-amber-500" />
+            <span>周期榜与类型 Top 排行</span>
+          </h2>
+          <Link
+            to="/discovery?main=movie_period_rank"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300"
+          >
+            <span>进入完整排行</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+
+        <div className="space-y-2.5">
+          <div className="no-scrollbar -mx-1 flex flex-nowrap items-center gap-1.5 overflow-x-auto px-1 pb-0.5 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
+            <span className="mr-0.5 shrink-0 text-xs font-medium text-slate-400">
+              周期榜：
+            </span>
+            {PERIOD_RANK_SHORTCUTS.map((p) => (
+              <Link
+                key={`${p.main}:${p.tag}`}
+                to={`/discovery?main=${encodeURIComponent(p.main)}&tag=${encodeURIComponent(p.tag)}`}
+                className="shrink-0 rounded-xl border border-amber-200/80 bg-amber-50/70 px-2.5 py-1 text-xs font-semibold text-amber-900 transition-colors hover:border-amber-300 hover:bg-amber-100/80 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-300 dark:hover:border-amber-400/40 dark:hover:bg-amber-500/20"
+              >
+                {p.label}
+              </Link>
+            ))}
+          </div>
+
+          <div className="no-scrollbar -mx-1 flex flex-nowrap items-center gap-1.5 overflow-x-auto border-t border-slate-100 px-1 pt-2.5 pb-0.5 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 dark:border-slate-800/80">
+            <span className="mr-0.5 shrink-0 text-xs font-medium text-slate-400">
+              类型榜：
+            </span>
+            {GENRE_RANK_SHORTCUTS.map((g) => (
+              <Link
+                key={`${g.main}:${g.tag}`}
+                to={`/discovery?main=${encodeURIComponent(g.main)}&tag=${encodeURIComponent(g.tag)}`}
+                className="shrink-0 rounded-xl border border-slate-200/80 bg-slate-50/80 px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 dark:border-slate-800 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:border-brand-500/40 dark:hover:bg-brand-500/10 dark:hover:text-brand-300"
+              >
+                {g.label}
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* 6 大豆瓣经典排行直达药丸（含冷门佳片 movie_underrated） */}
       <section aria-labelledby="home-shortcuts-heading" className="space-y-3">
         <div className="flex items-center justify-between gap-2">
@@ -218,13 +278,13 @@ export default function HomePage() {
             className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-100"
           >
             <Compass className="h-4 w-4 text-brand-600 dark:text-brand-400" />
-            <span>经典豆瓣排行直达</span>
+            <span>经典豆瓣频道直达</span>
           </h2>
           <Link
             to="/discovery"
             className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300"
           >
-            <span>查看全部 11 大榜单</span>
+            <span>查看全部 14 大榜单</span>
             <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </div>
