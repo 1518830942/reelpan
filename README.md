@@ -1,3 +1,7 @@
+<p align="left">
+  <img src="web/public/favicon.svg" width="56" height="56" alt="影盘 ReelPan 图标" />
+</p>
+
 # 影盘 ReelPan
 
 **影盘 ReelPan** 是一款开箱即用的**个人影视发现与多网盘资源聚合搜索工作台**。

@@ -206,4 +206,22 @@ func TestServerSecurityLANAndCRUD(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `lang="zh-CN"`) {
 		t.Fatalf("expected zh-CN SPA HTML for /me, got %d", rec.Code)
 	}
+
+	// 10. 品牌图标与 PWA Manifest 静态资源 MIME 校验
+	for _, asset := range []struct {
+		path string
+		mime string
+	}{
+		{"/favicon.svg", "image/svg+xml"},
+		{"/apple-touch-icon.png", "image/png"},
+		{"/icon-512.png", "image/png"},
+		{"/manifest.webmanifest", "application/manifest+json"},
+	} {
+		req = httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8787"+asset.path, nil)
+		rec = httptest.NewRecorder()
+		srv.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Header().Get("Content-Type"), asset.mime) {
+			t.Fatalf("expected 200 %s for %s, got %d content-type=%q", asset.mime, asset.path, rec.Code, rec.Header().Get("Content-Type"))
+		}
+	}
 }

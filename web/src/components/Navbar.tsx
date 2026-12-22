@@ -1,7 +1,8 @@
-import { Compass, Film, HardDrive, Home, MessageSquarePlus, Monitor, Moon, Settings, Sun, User } from 'lucide-react';
+import { Compass, HardDrive, Home, MessageSquarePlus, Monitor, Moon, Settings, Sun, User } from 'lucide-react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useTheme } from '../context/ThemeContext';
 import { useUI } from '../context/UIContext';
+import { BrandLogo } from './BrandLogo';
 import { SearchBox } from './SearchBox';
 
 const NAV_ITEMS = [
@@ -42,9 +43,7 @@ export function Navbar() {
               to="/"
               className="flex shrink-0 items-center gap-2 text-slate-900 dark:text-slate-100"
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-brand-600 text-white shadow-sm">
-                <Film className="h-4 w-4" />
-              </span>
+              <BrandLogo className="h-8 w-8 shrink-0 drop-shadow-sm" />
               <span className="text-base font-bold tracking-tight">
                 影盘 <span className="font-semibold text-brand-600 dark:text-brand-400">ReelPan</span>
               </span>

@@ -863,6 +863,11 @@ func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {
 				} else {
 					w.Header().Set("Cache-Control", "public, max-age=3600")
 				}
+				if strings.HasSuffix(cleanPath, ".webmanifest") {
+					w.Header().Set("Content-Type", "application/manifest+json; charset=utf-8")
+				} else if strings.HasSuffix(cleanPath, ".svg") {
+					w.Header().Set("Content-Type", "image/svg+xml; charset=utf-8")
+				}
 				if rs, ok := f.(io.ReadSeeker); ok {
 					http.ServeContent(w, r, st.Name(), st.ModTime(), rs)
 					return
